@@ -19,9 +19,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.samples.homepix.CollectionRequestDTO;
 import org.springframework.samples.homepix.portfolio.album.*;
+import org.springframework.samples.homepix.portfolio.collection.PictureCollection;
 import org.springframework.samples.homepix.portfolio.collection.PictureFile;
 import org.springframework.samples.homepix.portfolio.collection.PictureFileService;
 import org.springframework.samples.homepix.portfolio.comments.Comment;
@@ -39,9 +43,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.File;
 import java.util.*;
@@ -71,6 +77,9 @@ class OrganiseController extends AlbumContentBaseController {
 
 	@Autowired
 	CartItemRepository cartItemRepository;
+
+	@Autowired
+	KeywordRelationshipsRepository keywordRelationshipsRepository;
 
 	@Autowired
 	public OrganiseController(AlbumContentRepository albumContent,
@@ -144,9 +153,9 @@ class OrganiseController extends AlbumContentBaseController {
 		}
 	}
 
-	@Secured("ROLE_ADMIN")
-	@GetMapping("/organise/")
-	public String organise(Map<String, Object> model) {
+	//@Secured("ROLE_ADMIN")
+	//@GetMapping("/organise/")
+	public String _organise(Map<String, Object> model) {
 
 		Collection<Folder> folder = folderService.getSortedFolders();
 		Folder folderLeft = folder.iterator().next();
@@ -160,6 +169,53 @@ class OrganiseController extends AlbumContentBaseController {
 
 		return VIEWS_WHOLE_PANE_ORGANISATION_FORM;
 	}
+
+	@Secured("ROLE_ADMIN")
+	@GetMapping("/organise/")
+	public String organise(@ModelAttribute CollectionRequestDTO requestDTO,
+											  @ModelAttribute("requestDTO") CollectionRequestDTO redirectedDTO,
+											  @PageableDefault(size = 100, sort = "defaultSortField") Pageable pageable, // Default page size and sorting
+											  RedirectAttributes redirectAttributes,
+											  PictureCollection pictureCollection,
+											  BindingResult result,
+											  Map<String, Object> model,
+											  Authentication authentication
+	) {
+		processFindCollections(requestDTO, redirectedDTO, pageable, pictureCollection, result, model, authentication);
+
+		List<Keyword> keywords = StreamSupport.stream(this.keyword.findAll().spliterator(), false) // Convert Iterable to Stream
+			.collect(Collectors.toList()); // Collect the results into a List
+
+		model.put("keyword_list", keywords);
+
+		try {
+
+			Page<PictureFile> collection = (Page<PictureFile>) model.get("collection");
+
+			assert collection != null;
+			Set<Integer> pictureIds = collection.stream()
+				.map(PictureFile::getId)
+				.collect(Collectors.toSet());
+
+			Map<Integer, String> keywordCsvByPicture = keywordRelationshipsRepository
+				.findByPictureIdIn(pictureIds).stream()
+				.collect(Collectors.groupingBy(
+					kr -> kr.getPictureFile().getId(),
+					Collectors.mapping(kr -> kr.getKeyword().getWord(), Collectors.toList())
+				))
+				.entrySet().stream()
+				.collect(Collectors.toMap(
+					Map.Entry::getKey,
+					e -> e.getValue().stream().sorted().collect(Collectors.joining(","))
+				));
+
+			model.put("keywordsByPicture", keywordCsvByPicture);
+		}
+		catch (ClassCastException | NullPointerException ignored) {}
+
+		return VIEWS_WHOLE_PANE_ORGANISATION_FORM;
+	}
+
 
 	@Secured("ROLE_ADMIN")
 	@GetMapping("/organise/{folder}/")

@@ -24,20 +24,6 @@
           <div class="centerstage">
             <div class="techfont" id="div_centrestage" style="min-height:60px;">
               <div class="container-fluid"> <!-- Ensure proper container setup -->
-                <div class="row"> <!-- Row for the heading -->
-                  <div class="col-md-12"> <!-- Full width column for the heading -->
-                    <form action="switch">
-                      <select name="folders" th:id="${select}" th:value="${album.name}" placeholder="Select..." style="font-size:16px;">
-                        <option th:each="folder : ${ folders }"
-                                th:value="${folder.name}"
-                                th:selected="${ folder.name ==  album?.name }"
-                                th:text="${folder.name}">
-                          Folder
-                        </option>
-                      </select>
-                    </form>
-                  </div>
-                </div>
                 <div class="row"> <!-- New row for the content below "Castles" -->
                   <div class="col-md-12"> <!-- Full width column for the content -->
                     <div style="overflow-y: auto; max-height: 75vh;">
@@ -49,7 +35,7 @@
                         >
                           <a th:id="@{picture__${entry.id}__}"
                           >
-                            <section class="wrapper" th:id=" @{file-number_${entry.id}}">
+                            <section class="wrapper" th:id="@{file-number-__${entry.id}__}">
                               <span class="tt_subject">
                                 <img th:id="@{picture__${entry.id}__}"
                                      class="lazyload imageinlist"
@@ -59,7 +45,17 @@
                                      th:tabindex="${iterStat.index}"
                                      style="width:15vw;"
                                 >
-                              </span>
+                                <span th:id="@{file-id-__${entry.id}__}" th:text="${entry.id}" hidden>
+                                  ID
+                                </span>
+                                <span th:id="@{file-title-__${entry.id}__}" th:text="${entry.title}" hidden>
+                                  Title
+                                </span>
+                                <span th:id="@{file-keywords-__${entry.id}__}"
+                                      th:text="${keywordsByPicture.getOrDefault(entry.id, '')}"
+                                      hidden>
+                                  Keywords
+                                </span>
                             </section>
                           </a>
                           <a th:id="@{btn__${entry.id}__}">
@@ -82,6 +78,12 @@
   </th:block>
 
   <div class="organise-left">
+    <c th:if="${#strings.isEmpty(endDate)} or ${startDate} eq ${endDate}">
+      <h1 th:text="@{'Collection from __${startDate}__ - #__${pageNumber + 1}__ of __${totalPages}__ pages'}">Collection</h1>
+    </c>
+    <c th:if="${startDate} neq ${endDate}">
+      <h1 th:text="@{'Collection from __${startDate}__ to __${endDate}__ - #__${pageNumber + 1}__ of __${totalPages}__ pages'}">Collection</h1>
+    </c>
     <div th:replace="this::organiseContent(${collection}, ${folder}, ${folder}, 'leftSelect')"></div>
   </div>
 
@@ -89,31 +91,30 @@
   </div>
 
   <div class="organise-right">
-    <figure class="tt_base droppable draggable"
-            th:id="@{figure-__${current_picture.id}__}"
-            style="height:85vh;width:65vw;"
-    >
-      <a th:id="@{picture__${current_picture.id}__}"
-      >
-        <section class="wrapper" th:id=" @{file-number-__${current_picture.id}__}">
-          <span id="main-picture" class="tt_subject">
-            <img th:id="@{picture__${current_picture.id}__}"
-                 class="lazyload imageinlist"
-                 style="position:relative;top:0;left:0;width:85vw;height:75vh;object-fit:contain;object-position:left center;"
-                 th:src="${current_picture.mediumFilename}"
-                 th:data-src="${current_picture.largeFilename}"
-                 th:alt="${current_picture?.title}"
-            >
-          </span>
-        </section>
-      </a>
-      <a th:id="@{btn__${current_picture.id}__}">
-        <figcaption class="tt_subject">
-          <div id="div-title" style="text-color:black;font-size:2vh;text-align:right;vertical-aign:middle;top:0;left:0;height:3vh;width:30vw;" th:text="${current_picture.title}"></div>
-          <div id="div-id" style="text-color:black;font-size:2vh;text-align:right;vertical-aign:middle;top:2vh;left:0;height:10vh;width:30vw;" th:text="${current_picture.id}"></div>
-        </figcaption>
-      </a>
-    </figure>
+    <form id="submit_title" action="" method="get" style="font-size:1.5em;padding-top:10px;">
+      <!--<input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />-->
+      <div style="position: relative; display: inline-block;">
+        <textarea name="title"
+                  rows=5
+                  cols=20
+                  id="title"
+                  placeholder="Title..."
+        >
+        </textarea>
+      </div>
+    </form>
+    <form id="submit_keywords" action="" method="get" style="font-size:1.5em;padding-top:10px;">
+      <div style="position: relative; display: inline-block;">
+        <input name="vocabulary"
+               type="text"
+               id="vocabulary"
+               placeholder="Add keywords..."
+               th:value="${keywords}"
+        >
+        <div id="tag-dropdownTags" class="dropdown-content"></div>
+      </div>
+    </form>
+    <div id="existing_keywords" style="position: relative; display: inline-block;"></div>
   </div>
 
   <script>
@@ -208,17 +209,6 @@
           newImg.setAttribute("data-src", dataSrc);
           newImg.classList.add("lazyload", "imageinlist");
           newImg.setAttribute("style", "position:relative;top:0;left:0;width:75vw;height:75vh;object-fit:contain;object-position:left center;");
-
-          // Replace the existing img with the new img
-          var mainPicture = document.querySelector("#main-picture");
-          mainPicture.innerHTML = ""; // Clear existing content
-          mainPicture.appendChild(newImg);
-
-          console.log("div-title-" + figureId);
-          console.log(figure.title);
-          document.getElementById("div-title").textContent = document.getElementById("div-title-" + figureId).textContent;
-          console.log(figure.id);
-          document.getElementById("div-id").textContent = document.getElementById("div-id-" + figureId).textContent;
         });
       });
     });
@@ -244,6 +234,35 @@
 
         return idString;
     }
+
+    $('#submit_keywords').submit( function( e ) {
+
+      e.preventDefault();
+
+      var pic_ids = $('figure.selected')
+        .map(function () {
+          return this.id.replace(/^figure-/, '');
+        })
+        .get()
+        .join(',');
+      var vocabulary = $("input#vocabulary").val();
+      var token = $("meta[name='_csrf']").attr("content");
+      var header = $("meta[name='_csrf_header']").attr("content");
+
+      $.ajax({
+        method: 'POST',
+        url: '/api/keywords/batch/add/' + pic_ids,
+        data: JSON.stringify({
+          'vocabulary': vocabulary
+        }),
+        contentType: 'application/json',
+        beforeSend: function(xhr) { xhr.setRequestHeader(header, token); },
+        success: function (results) {
+          refreshKeywordButtons(results);
+        }
+      });
+    } );
+
   </script>
 
   <script th:src="@{/resources/js/organise.js}" type="text/javascript" async=""></script>

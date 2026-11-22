@@ -716,7 +716,6 @@ function remove_keyword( keyword, pic_id ) {
     data: JSON.stringify({ 'vocabulary': keyword }), // Convert data to JSON string
     success: function (results) {
       console.log(results);
-      alert("1");
       reload_keyword_buttons( results, pic_id )
     }
   });

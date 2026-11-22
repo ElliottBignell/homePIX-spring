@@ -83,49 +83,79 @@ public class KeywordRestController {
 
 	@PostMapping("/batch/add/{ids}")
 	@ResponseBody
-	public ResponseEntity<List<String>> addKeywords(@RequestBody Map<String, Object> updates, @PathVariable("ids") String ids) {
-
-		String places = (String) updates.get("places");
-		String[] words = places.split(",");
-
-		List<PictureFile> pictureFiles = pictureRangeService.getPictureRangeByIds(updates, ids);
-		List<String> response = new ArrayList<>();
-
-		for (PictureFile file : pictureFiles) {
-
-			for (String word : words) {
-				keywordService.addKeywordToPicture(file, word.strip().toLowerCase());
-			}
-
-			response.add(file.getFilename());
-		}
-
-		return ResponseEntity.ok(response);
-	}
-
-	@PostMapping("/remove/{id}")
-	@ResponseBody
-	public ResponseEntity<List<String>> removeKeywords(@RequestBody Map<String, Object> updates, @PathVariable("id") Integer id) {
+	public ResponseEntity<List<String>> addKeywords(@RequestBody Map<String, Object> updates, @PathVariable("ids") String idstrings) {
 
 		String vocabulary = (String) updates.get("vocabulary");
-		String[] words = vocabulary.split(",");
+		String[] tags = vocabulary.split(",");
+		List<String> list = new ArrayList<>();
 
-		List<Integer> ids = new ArrayList<>();
-		ids.add(id);
+		if (tags.length > 0) {
 
-		List<PictureFile> files = pictureFileRepository.findAllById(ids);
+			String[] words = idstrings.split(",");
 
-		for (PictureFile pictureFile : files) {
-			for (String word : words) {
-				keywordService.removeKeywordFromPicture(pictureFile, word);
+			if (words.length > 0) {
+
+				List<Integer> ids = Arrays.stream(words)
+					.map(Integer::valueOf)
+					.toList();
+
+				List<PictureFile> files = pictureFileRepository.findAllById(ids);
+
+				for (PictureFile file : files) {
+
+					for (String word : tags) {
+						keywordService.addKeywordToPicture(file, word.strip().toLowerCase());
+					}
+				}
 			}
 		}
 
-		List<String> list = keywordRelationshipsRepository.findByPictureId(ids.iterator().next()).stream()
+		String[] id_numbers = idstrings.split(",");
+		List<Integer> numbers = Arrays.stream(id_numbers)
+			.map(Integer::valueOf)
+			.toList();
+
+		list = keywordRelationshipsRepository.findByPictureId(numbers.iterator().next()).stream()
 			.map(KeywordRelationships::getKeyword)
 			.map(Keyword::getWord)
 			.sorted()
 			.collect(Collectors.toList());
+
+		return ResponseEntity.ok(list);
+	}
+
+	@PostMapping("/remove/{ids}")
+	@ResponseBody
+	public ResponseEntity<List<String>> removeKeywords(@RequestBody Map<String, Object> updates, @PathVariable("ids") String ids) {
+
+		String vocabulary = (String)updates.get("vocabulary");
+		String[] words = vocabulary.split(",");
+
+		List<String> list = new ArrayList<>();
+
+		if (words.length > 0) {
+
+			String[] id_numbers = ids.split(",");
+			List<Integer> numbers = Arrays.stream(id_numbers)
+				.map(Integer::valueOf)
+				.toList();
+
+			List<PictureFile> files = pictureFileRepository.findAllById(numbers);
+
+			for (PictureFile pictureFile : files) {
+				for (String word : words) {
+					keywordService.removeKeywordFromPicture(pictureFile, word);
+				}
+			}
+
+			list = keywordRelationshipsRepository.findByPictureId(numbers.iterator().next()).stream()
+				.map(KeywordRelationships::getKeyword)
+				.map(Keyword::getWord)
+				.sorted()
+				.collect(Collectors.toList());
+
+			return ResponseEntity.ok(list);
+		}
 
 		return ResponseEntity.ok(list);
 	}

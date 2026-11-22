@@ -18914,19 +18914,19 @@ div.desc {
 .organise-left {
     position:absolute;
     top:1em;
-    width:20vw;
+    width:70vw;
 }
 .organise-mid {
     position:absolute;
     top:10em;
-    left:20vw;
+    left:70vw;
     width:10vw;
 }
 .organise-right {
     position:absolute;
     top:1em;
-    left: 30vw;
-    width:70vw;
+    left: 80vw;
+    width:20vw;
 }
 
 @media (max-width: 768px) and (orientation: portrait) {
