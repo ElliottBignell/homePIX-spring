@@ -208,10 +208,15 @@ public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         // EXCEPTIONS
         .exceptionHandling(ex -> ex
             .accessDeniedHandler(new CsrfAccessDeniedHandler())
-            .authenticationEntryPoint((req, res, e) ->
-                res.sendRedirect("/prelogin?redirectTo=" +
-                    UriUtils.encode(req.getRequestURI(), StandardCharsets.UTF_8))
-            )
+			.authenticationEntryPoint((req, res, e) -> {
+				String targetUrl = req.getRequestURI();
+				String queryString = req.getQueryString();
+				if (queryString != null && !queryString.isBlank()) {
+					targetUrl += "?" + queryString;
+				}
+				res.sendRedirect("/prelogin?redirectTo=" +
+					UriUtils.encode(targetUrl, StandardCharsets.UTF_8));
+			})
         )
 
         // HEADERS

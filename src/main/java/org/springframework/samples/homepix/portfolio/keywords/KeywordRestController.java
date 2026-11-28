@@ -52,6 +52,28 @@ public class KeywordRestController {
 		}
 	}
 
+	@GetMapping("/get/{id}")
+	@ResponseBody
+	public ResponseEntity<String> getKeywords(@PathVariable("id") Integer id) {
+
+		List<String> list = new ArrayList<>();
+
+		Optional<PictureFile> pictureFile = pictureFileRepository.findById(id);
+
+		if (pictureFile.isPresent()) {
+
+			PictureFile picture = pictureFile.get();
+
+			return ResponseEntity.ok(keywordRelationshipsRepository.findByPictureId(id).stream()
+				.map(relationship -> relationship.getKeyword().getWord())
+				.distinct()
+				.sorted()
+				.collect(Collectors.joining(",")));
+		}
+
+		return ResponseEntity.ok("");
+	}
+
 	@PostMapping("/add/{id}")
 	@ResponseBody
 	public ResponseEntity<List<String>> addKeywords(@RequestBody Map<String, Object> updates, @PathVariable("id") Integer id) {

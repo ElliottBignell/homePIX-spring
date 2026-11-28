@@ -117,6 +117,8 @@
     <div id="existing_keywords" style="position: relative; display: inline-block;"></div>
   </div>
 
+  <script th:src="@{/resources/js/organise.js}" type="text/javascript" async=""></script>
+
   <script>
     document.addEventListener("DOMContentLoaded", function() {
 
@@ -184,6 +186,8 @@
         });
        }
 
+      var keywordSet = new Set();
+
       // Iterate over each figure
       figures.forEach(function(figure) {
 
@@ -209,6 +213,8 @@
           newImg.setAttribute("data-src", dataSrc);
           newImg.classList.add("lazyload", "imageinlist");
           newImg.setAttribute("style", "position:relative;top:0;left:0;width:75vw;height:75vh;object-fit:contain;object-position:left center;");
+
+          setHiddenKeywordTags(keywordSet, figureId);
         });
       });
     });
@@ -243,15 +249,14 @@
         .map(function () {
           return this.id.replace(/^figure-/, '');
         })
-        .get()
-        .join(',');
+        .get() ;
       var vocabulary = $("input#vocabulary").val();
       var token = $("meta[name='_csrf']").attr("content");
       var header = $("meta[name='_csrf_header']").attr("content");
 
       $.ajax({
         method: 'POST',
-        url: '/api/keywords/batch/add/' + pic_ids,
+        url: '/api/keywords/batch/add/' + pic_ids.join(','),
         data: JSON.stringify({
           'vocabulary': vocabulary
         }),
@@ -264,8 +269,6 @@
     } );
 
   </script>
-
-  <script th:src="@{/resources/js/organise.js}" type="text/javascript" async=""></script>
 
   </body>
   </html>
