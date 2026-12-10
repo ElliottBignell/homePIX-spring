@@ -146,10 +146,12 @@ public abstract class PaginationController implements AutoCloseable {
 			picture = pictureFiles.iterator().next();
 		}
 		else {
-			picture = this.pictureFiles.findById(pictureId).get();
+
+			Optional<PictureFile> optPic = this.pictureFiles.findById(pictureId);
+			picture = optPic.orElse(null);
 		}
 
-		if (pictureFiles.iterator().hasNext()) {
+		if (picture != null && pictureFiles.iterator().hasNext()) {
 
 			PictureFile first = pictureFiles.iterator().next();
 			PictureFile next = picture;
