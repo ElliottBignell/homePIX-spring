@@ -1,5 +1,6 @@
 package org.springframework.samples.homepix.portfolio.keywords;
 
+import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.samples.homepix.portfolio.collection.PictureFile;
@@ -105,39 +106,73 @@ public class KeywordRestController {
 
 	@PostMapping("/batch/add/{ids}")
 	@ResponseBody
-	public ResponseEntity<List<String>> addKeywords(@RequestBody Map<String, Object> updates, @PathVariable("ids") String idstrings) {
+	@Transactional
+	public ResponseEntity<List<String>> addKeywords(@RequestBody Map<String, Object> updates,
+													@PathVariable("ids") String idstrings) {
 
 		String vocabulary = (String) updates.get("vocabulary");
-		String[] tags = vocabulary.split(",");
-		List<String> list = new ArrayList<>();
 
-		if (tags.length > 0) {
+		// De-dupe and normalize words up front
+		List<String> words = Arrays.stream(vocabulary.split(","))
+			.map(String::strip)
+			.map(String::toLowerCase)
+			.filter(s -> !s.isEmpty())
+			.distinct()
+			.toList();
 
-			String[] words = idstrings.split(",");
-
-			if (words.length > 0) {
-
-				List<Integer> ids = Arrays.stream(words)
-					.map(Integer::valueOf)
-					.toList();
-
-				List<PictureFile> files = pictureFileRepository.findAllById(ids);
-
-				for (PictureFile file : files) {
-
-					for (String word : tags) {
-						keywordService.addKeywordToPicture(file, word.strip().toLowerCase());
-					}
-				}
-			}
-		}
-
-		String[] id_numbers = idstrings.split(",");
-		List<Integer> numbers = Arrays.stream(id_numbers)
+		List<Integer> ids = Arrays.stream(idstrings.split(","))
 			.map(Integer::valueOf)
 			.toList();
 
-		list = keywordRelationshipsRepository.findByPictureId(numbers.iterator().next()).stream()
+		List<PictureFile> files = pictureFileRepository.findAllById(ids);
+
+		if (!words.isEmpty() && !files.isEmpty()) {
+
+			// 1. Fetch all existing keywords in one shot
+			List<Keyword> existingKeywords = keywordRepository.findByWordIn(words);
+			Map<String, Keyword> byWord = existingKeywords.stream()
+				.collect(Collectors.toMap(Keyword::getWord, k -> k));
+
+			// 2. Insert the missing keywords (batch save)
+			List<Keyword> toCreate = words.stream()
+				.filter(w -> !byWord.containsKey(w))
+				.map(w -> { Keyword k = new Keyword(); k.setWord(w); return k; })
+				.toList();
+			if (!toCreate.isEmpty()) {
+				keywordRepository.saveAll(toCreate);
+				toCreate.forEach(k -> byWord.put(k.getWord(), k));
+			}
+
+			// 3. Fetch existing relationships for all (file, keyword) pairs at once
+			List<Integer> keywordIds = byWord.values().stream().map(Keyword::getId).toList();
+			Set<String> existingPairs = keywordRelationshipsRepository
+				.findByPictureIdInAndKeywordIdIn(ids, keywordIds)  // see below
+				.stream()
+				.map(r -> r.getPictureFile().getId() + ":" + r.getKeyword().getId())
+				.collect(Collectors.toSet());
+
+			// 4. Build only the missing relations, then batch save
+			List<KeywordRelationships> newRelations = new ArrayList<>();
+			for (PictureFile file : files) {
+				for (String word : words) {
+					Keyword kw = byWord.get(word);
+					String key = file.getId() + ":" + kw.getId();
+					if (existingPairs.add(key)) {  // add() returns true if it wasn't present
+						KeywordRelationships r = new KeywordRelationships();
+						r.setPictureFile(file);
+						r.setKeyword(kw);
+						newRelations.add(r);
+					}
+				}
+			}
+			if (!newRelations.isEmpty()) {
+				keywordRelationshipsRepository.saveAll(newRelations);
+			}
+		}
+
+		// Final read (unchanged)
+		List<String> list = keywordRelationshipsRepository
+			.findByPictureId(ids.iterator().next()).stream()
 			.map(KeywordRelationships::getKeyword)
 			.map(Keyword::getWord)
 			.sorted()

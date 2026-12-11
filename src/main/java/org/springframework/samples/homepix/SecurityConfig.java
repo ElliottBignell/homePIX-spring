@@ -206,18 +206,30 @@ public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         )
 
         // EXCEPTIONS
-        .exceptionHandling(ex -> ex
-            .accessDeniedHandler(new CsrfAccessDeniedHandler())
+		.exceptionHandling(ex -> ex
+			.accessDeniedHandler(new CsrfAccessDeniedHandler())
 			.authenticationEntryPoint((req, res, e) -> {
 				String targetUrl = req.getRequestURI();
 				String queryString = req.getQueryString();
 				if (queryString != null && !queryString.isBlank()) {
 					targetUrl += "?" + queryString;
 				}
-				res.sendRedirect("/prelogin?redirectTo=" +
-					UriUtils.encode(targetUrl, StandardCharsets.UTF_8));
+
+				if (isAjax(req)) {
+					// Don't redirect — return a machine-readable 401
+					res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+					res.setContentType("application/json");
+					res.setCharacterEncoding("UTF-8");
+					res.getWriter().write(
+						"{\"error\":\"not_authenticated\",\"redirectTo\":\"" +
+							targetUrl + "\"}"
+					);
+				} else {
+					res.sendRedirect("/prelogin?redirectTo=" +
+						UriUtils.encode(targetUrl, StandardCharsets.UTF_8));
+				}
 			})
-        )
+		)
 
         // HEADERS
         .headers(headers -> headers
@@ -239,5 +251,12 @@ public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
 		serializer.setUseSecureCookie(true);
 		serializer.setCookiePath("/");
 		return serializer;
+	}
+
+	private static boolean isAjax(HttpServletRequest req) {
+		String requestedWith = req.getHeader("X-Requested-With");
+		String accept = req.getHeader("Accept");
+		return "XMLHttpRequest".equalsIgnoreCase(requestedWith)
+			|| (accept != null && accept.contains("application/json"));
 	}
 }

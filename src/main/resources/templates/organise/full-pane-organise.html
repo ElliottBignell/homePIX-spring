@@ -4,6 +4,8 @@
 
 <body>
 
+<script th:src="@{/resources/js/organise.js}" type="text/javascript" async=""></script>
+
 <link rel="stylesheet" th:href="@{/resources/css/organise.css}" />
 
 <style>
@@ -17,107 +19,112 @@
    }
 </style>
 
-  <th:block th:if="${false}">
-    <th:block th:fragment="organiseContent(collection, album, other_album, select)">
-      <div class="techfont" id="div_centrestage" style="min-height:60px;">
-        <div class="container-fluid">
-          <div class="centerstage">
+<div class="col-sm-12 panemain" id="panemain" style="width:90%;">
+  <div style="background:transparent;">
+
+    <div class="centerstage">
+        <th:block th:if="${false}">
+          <th:block th:fragment="organiseContent(collection, album, other_album, select)">
             <div class="techfont" id="div_centrestage" style="min-height:60px;">
-              <div class="container-fluid"> <!-- Ensure proper container setup -->
-                <div class="row"> <!-- New row for the content below "Castles" -->
-                  <div class="col-md-12"> <!-- Full width column for the content -->
-                    <div style="overflow-y: auto; max-height: 75vh;">
-                      <c th:each="entry, iterStat : ${collection}">
-                        <figure th:if="${entry != null && !entry.getIsScary()}"
-                                class="tt_base droppable draggable"
-                                th:id="@{figure-__${entry.id}__}"
-                                style="width:15vw;"
-                        >
-                          <a th:id="@{picture__${entry.id}__}"
-                          >
-                            <section class="wrapper" th:id="@{file-number-__${entry.id}__}">
-                              <span class="tt_subject">
-                                <img th:id="@{picture__${entry.id}__}"
-                                     class="lazyload imageinlist"
-                                     th:src="${entry.mediumFilename}"
-                                     th:data-src="${entry.mediumFilename}"
-                                     th:alt="${entry?.title}"
-                                     th:tabindex="${iterStat.index}"
-                                     style="width:15vw;"
-                                >
-                                <span th:id="@{file-id-__${entry.id}__}" th:text="${entry.id}" hidden>
-                                  ID
-                                </span>
-                                <span th:id="@{file-title-__${entry.id}__}" th:text="${entry.title}" hidden>
-                                  Title
-                                </span>
-                                <span th:id="@{file-keywords-__${entry.id}__}"
-                                      th:text="${keywordsByPicture.getOrDefault(entry.id, '')}"
-                                      hidden>
-                                  Keywords
-                                </span>
-                            </section>
-                          </a>
-                          <a th:id="@{btn__${entry.id}__}">
-                            <figcaption class="tt_subject">
-                              <div th:id="@{div-title-__${entry.id}__}" style="text-color:black;font-size:2vh;text-align:right;vertical-aign:middle;top:0;left:0;height:3vh;width:30vw;" th:text="${entry.title}"></div>
-                              <div th:id="@{div-id-__${entry.id}__}" style="text-color:black;font-size:2vh;text-align:right;vertical-aign:middle;top:2vh;left:0;height:10vh;width:30vw;" th:text="${entry.id}"></div>
-                            </figcaption>
-                          </a>
-                        </figure>
-                      </c>
+              <div class="container-fluid">
+                <div class="centerstage">
+                  <div class="techfont" id="div_centrestage" style="min-height:60px;">
+                    <div class="container-fluid"> <!-- Ensure proper container setup -->
+                      <div class="row"> <!-- New row for the content below "Castles" -->
+                        <div style="overflow-y: auto; max-height: 75vh;">
+                          <c th:each="entry, iterStat : ${collection}">
+                            <figure class="tt_base droppable draggable inactive fixed"
+                                    th:id="@{figure-__${entry.id}__}"
+                                    th:width="${entry.displayWidth}"
+                                    th:height="${entry.displayHeight}"
+                                    th:tabindex="${iterStat.index}"
+                            >
+                              <a th:id="@{picture__${entry.id}__}"
+                              >
+                                <section class="wrapper" th:id="@{file-number-__${entry.id}__}">
+                                    <span class="tt_subject">
+                                      <img th:id="@{picture__${entry.id}__}"
+                                           class="lazyload imageinlist collection"
+                                           th:width="${entry.displayWidth}"
+                                           th:height="${entry.displayHeight}"
+                                           th:src="${entry.mediumFilename}"
+                                           th:data-src="${entry.mediumFilename}"
+                                           th:alt="${entry?.title}"
+                                           th:tabindex="${iterStat.index}"
+                                      >
+                                    </span>
+                                    <span th:id="@{file-id-__${entry.id}__}" th:text="${entry.id}" hidden>
+                                      ID
+                                    </span>
+                                    <span th:id="@{file-title-__${entry.id}__}" th:text="${entry.title}" hidden>
+                                      Title
+                                    </span>
+                                    <span th:id="@{file-keywords-__${entry.id}__}"
+                                          th:text="${keywordsByPicture.getOrDefault(entry.id, '')}"
+                                          hidden>
+                                      Keywords
+                                    </span>
+                                </section>
+                              </a>
+                              <a th:id="@{btn__${entry.id}__}">
+                                <figcaption class="tt_subject">
+                                  <div th:id="@{div-title-__${entry.id}__}" style="text-color:black;font-size:2vh;text-align:right;vertical-aign:middle;top:0;left:0;" th:text="${entry.title}"></div>
+                                  <div th:id="@{div-id-__${entry.id}__}" style="text-color:black;font-size:2vh;text-align:right;vertical-aign:middle;top:2vh;left:0;" th:text="${entry.id}"></div>
+                                </figcaption>
+                              </a>
+                            </figure>
+                          </c>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
+          </th:block>
+        </th:block>
+
+        <div class="organise-left">
+          <c th:if="${#strings.isEmpty(endDate)} or ${startDate} eq ${endDate}">
+            <h1 th:text="@{'Collection from __${startDate}__ - #__${pageNumber + 1}__ of __${totalPages}__ pages'}">Collection</h1>
+          </c>
+          <c th:if="${startDate} neq ${endDate}">
+            <h1 th:text="@{'Collection from __${startDate}__ to __${endDate}__ - #__${pageNumber + 1}__ of __${totalPages}__ pages'}">Collection</h1>
+          </c>
+          <div th:replace="this::organiseContent(${collection}, ${folder}, ${folder}, 'leftSelect')"></div>
         </div>
-      </div>
-    </th:block>
-  </th:block>
 
-  <div class="organise-left">
-    <c th:if="${#strings.isEmpty(endDate)} or ${startDate} eq ${endDate}">
-      <h1 th:text="@{'Collection from __${startDate}__ - #__${pageNumber + 1}__ of __${totalPages}__ pages'}">Collection</h1>
-    </c>
-    <c th:if="${startDate} neq ${endDate}">
-      <h1 th:text="@{'Collection from __${startDate}__ to __${endDate}__ - #__${pageNumber + 1}__ of __${totalPages}__ pages'}">Collection</h1>
-    </c>
-    <div th:replace="this::organiseContent(${collection}, ${folder}, ${folder}, 'leftSelect')"></div>
+        <div class="organise-right">
+          <span id="selected-count" class="keywordfont">0 pictures selected</span>
+          <button id="clear-selection" class="keywordfont">Clear selection</button>
+          <form id="submit_title" action="" method="get" class="text-form">
+            <!--<input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />-->
+            <div class="multiline-text">
+              <textarea name="title"
+                        type="text"
+                        id="title"
+                        placeholder="Title..."
+              ></textarea>
+              <div id="tag-dropdownTitle" class="dropdown-content"></div>
+            </div>
+          </form>
+          <form id="submit_keywords" action="" method="get" class="text-form">
+            <div class="multiline-text">
+              <textarea name="vocabulary"
+                        type="text"
+                        id="vocabulary"
+                        placeholder="Add keywords..."
+                        th:value="${keywords}"
+              ></textarea>
+              <div id="tag-dropdownTags" class="dropdown-content"></div>
+            </div>
+          </form>
+          <div id="existing_keywords" class="multiline-text" style="position: relative; display: inline-block;"></div>
+          <div id="vocabulary-history" class="multiline-text"></div>
+        </div>
+    </div>
   </div>
-
-  <div class="organise-mid">
-  </div>
-
-  <div class="organise-right">
-    <form id="submit_title" action="" method="get" style="font-size:1.5em;padding-top:10px;">
-      <!--<input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />-->
-      <div style="position: relative; display: inline-block;">
-        <textarea name="title"
-                  rows=5
-                  cols=20
-                  id="title"
-                  placeholder="Title..."
-        >
-        </textarea>
-      </div>
-    </form>
-    <form id="submit_keywords" action="" method="get" style="font-size:1.5em;padding-top:10px;">
-      <div style="position: relative; display: inline-block;">
-        <input name="vocabulary"
-               type="text"
-               id="vocabulary"
-               placeholder="Add keywords..."
-               th:value="${keywords}"
-        >
-        <div id="tag-dropdownTags" class="dropdown-content"></div>
-      </div>
-    </form>
-    <div id="existing_keywords" style="position: relative; display: inline-block;"></div>
-  </div>
-
-  <script th:src="@{/resources/js/organise.js}" type="text/javascript" async=""></script>
+</div>
 
   <script>
     document.addEventListener("DOMContentLoaded", function() {
@@ -240,33 +247,6 @@
 
         return idString;
     }
-
-    $('#submit_keywords').submit( function( e ) {
-
-      e.preventDefault();
-
-      var pic_ids = $('figure.selected')
-        .map(function () {
-          return this.id.replace(/^figure-/, '');
-        })
-        .get() ;
-      var vocabulary = $("input#vocabulary").val();
-      var token = $("meta[name='_csrf']").attr("content");
-      var header = $("meta[name='_csrf_header']").attr("content");
-
-      $.ajax({
-        method: 'POST',
-        url: '/api/keywords/batch/add/' + pic_ids.join(','),
-        data: JSON.stringify({
-          'vocabulary': vocabulary
-        }),
-        contentType: 'application/json',
-        beforeSend: function(xhr) { xhr.setRequestHeader(header, token); },
-        success: function (results) {
-          refreshKeywordButtons(results);
-        }
-      });
-    } );
 
   </script>
 

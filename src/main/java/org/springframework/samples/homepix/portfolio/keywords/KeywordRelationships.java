@@ -6,13 +6,26 @@ import lombok.Setter;
 import org.springframework.core.style.ToStringCreator;
 import org.springframework.samples.homepix.model.BaseEntity;
 import org.springframework.samples.homepix.portfolio.collection.PictureFile;
+import org.springframework.samples.homepix.portfolio.controllers.PaginationController;
+
+import java.util.logging.Logger;
 
 @Entity
 @Getter
 @Setter
 @Table(name = "keyword_relationships_new")
-public class KeywordRelationships extends BaseEntity {
+public class KeywordRelationships {
 
+	protected static final Logger logger = Logger.getLogger(PaginationController.class.getName());
+
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	@Column(name = "id")
+	private Integer id;
+
+	public boolean isNew() {
+		return this.id == null;
+	}
 	@ManyToOne
 	@JoinColumn(name = "keyword_id")
 	private Keyword keyword;
@@ -30,5 +43,13 @@ public class KeywordRelationships extends BaseEntity {
 		return (pictureFile != null) ? pictureFile.getId() : null;
 	}
 	public Keyword getKeyword() { return keyword; }
+
+	public Integer getId() {
+		return id;
+	}
+
+	public void setId(Integer id) {
+		this.id = id;
+	}
 }
 

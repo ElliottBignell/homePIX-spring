@@ -148,44 +148,50 @@ public class Calendar extends BaseEntity {
 
 						for (; day <= valueOfDay(DayOfWeek.SUNDAY); day++) {
 
-							d = c.getTime();
+							try {
 
-							CalendarDay newDay;
+								d = c.getTime();
 
-							if (dayOfMonth < convertToLocalDateViaInstant(d).lengthOfMonth()) {
+								CalendarDay newDay;
 
-								PictureFile thumbnail = null;
+								if (dayOfMonth < convertToLocalDateViaInstant(d).lengthOfMonth()) {
 
-								LocalDate date = LocalDate.of(calendarYear.getYear(), monthOfYear + 1, dayOfMonth);
+									PictureFile thumbnail = null;
 
-								if (objectsOnDates.containsKey(date)) {
+									LocalDate date = LocalDate.of(calendarYear.getYear(), monthOfYear + 1, dayOfMonth);
 
-									Long pictureCount = objectsOnDates.get(date);
+									if (objectsOnDates.containsKey(date)) {
 
-									if (pictureCount > 0) {
+										Long pictureCount = objectsOnDates.get(date);
 
-										List<PictureFile> pictures = this.pictureFiles.findByDate(LocalDate.of(
-											date.getYear(),
-											date.getMonth(),
-											date.getDayOfMonth()
-										));
+										if (pictureCount > 0) {
 
-										if (!pictures.isEmpty()) {
-											thumbnail = pictures.get(0);
+											List<PictureFile> pictures = this.pictureFiles.findByDate(LocalDate.of(
+												date.getYear(),
+												date.getMonth(),
+												date.getDayOfMonth()
+											));
+
+											if (!pictures.isEmpty()) {
+												thumbnail = pictures.get(0);
+											}
 										}
 									}
-								}
 
-								newDay = new CalendarDay(this.dayNames[day], thumbnail);
-								newDay.setDayOfMonth(dayOfMonth);
-								c.add(java.util.Calendar.DAY_OF_YEAR, 1);
-							} else
-								newDay = new CalendarDay(this.dayNames[day], null);
+									newDay = new CalendarDay(this.dayNames[day], thumbnail);
+									newDay.setDayOfMonth(dayOfMonth);
+									c.add(java.util.Calendar.DAY_OF_YEAR, 1);
+								} else
+									newDay = new CalendarDay(this.dayNames[day], null);
 
-							days.add(newDay);
+								days.add(newDay);
 
-							java.util.Calendar cal = java.util.Calendar.getInstance();
-							cal.setTime(d);
+								java.util.Calendar cal = java.util.Calendar.getInstance();
+								cal.setTime(d);
+							}
+							catch (DateTimeException ex) {
+								logger.log(Level.INFO, "DateTime conversion error in Calendar.populateYear");
+							}
 							dayOfMonth++;
 						}
 

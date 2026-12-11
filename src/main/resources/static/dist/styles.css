@@ -8371,13 +8371,13 @@ tt_icon_anchor {
 
 .tt_unselected {
 
-    position:relative;top:100%;left:0%;z-index:0;border-radius:12px;
+    position:relative;left:0%;z-index:0;border-radius:12px;
     box-shadow: 0 0 0 0px white;
 }
 
 .tt_selected {
 
-    position:relative;top:100%;left:0%;z-index:0;border-radius:12px;
+    position:relative;left:0%;z-index:0;border-radius:12px;
     box-shadow: 0 0 0 2px green,
                 0 0 0 4px green,
                 0 0 0 6px green;
@@ -8385,7 +8385,7 @@ tt_icon_anchor {
 
 .tt_focussed {
 
-    position:relative;top:100%;left:0%;z-index:0;border-radius:12px;
+    position:relative;left:0%;z-index:0;border-radius:12px;
     box-shadow: 0 0 0 2px red,
                 0 0 0 4px yellow,
                 0 0 0 6px red;
@@ -8441,10 +8441,16 @@ tt_icon_anchor {
 
 .keywordfont{
   font-family: 'Russo One', sans-serif;
-  font-size:0.8em;
+  font-size:1.4em;
   margin-bottom: 0.5em;
   padding:3px;
   margin:-2px;
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;          /* optional: prevents manual resize */
+  overflow: hidden;      /* hide scrollbars */
+  height: auto;
+  min-height: 1.5em;     /* avoid collapsing to nothing if empty */
 }
 
 .large-buttonfont{
@@ -10029,10 +10035,26 @@ button,
 select,
 optgroup,
 textarea {
-  margin: 0;
-  font-family: inherit;
-  font-size: 1em;
-  line-height: inherit; }
+    margin: 0;
+    font-family: inherit;
+    font-size: 1em;
+    line-height: inherit;
+}
+
+#vocabulary, #title {
+    height: 10vh;
+    width: 100%;
+    box-sizing: border-box;    /* so padding doesn't blow out width */
+    resize: vertical;          /* optional — or none */
+    vertical-align: top;       /* keeps it aligned with siblings */
+    white-space: pre-wrap;     /* wrap on whitespace, preserve newlines if any */
+    overflow-wrap: break-word; /* break long unbroken strings */
+    font: inherit;             /* match the 1.5em form font */
+    padding: 0.4em 0.6em;
+    line-height: 1.3;
+    text-align: left;
+    vertical-align: top;       /* text starts at top by default in textarea */
+}
 
 button,
 input {
@@ -18914,19 +18936,19 @@ div.desc {
 .organise-left {
     position:absolute;
     top:1em;
-    width:70vw;
+    width:60vw;
 }
 .organise-mid {
     position:absolute;
     top:10em;
-    left:70vw;
-    width:10vw;
+    left:50vw;
+    width:5vw;
 }
 .organise-right {
     position:absolute;
     top:1em;
-    left: 80vw;
-    width:20vw;
+    left: 70vw;
+    width:15vw;
 }
 
 @media (max-width: 768px) and (orientation: portrait) {

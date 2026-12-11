@@ -24,4 +24,6 @@ public interface KeywordRepository extends CrudRepository<Keyword, Integer> {
 	@Query("SELECT DISTINCT keyword FROM Keyword keyword WHERE keyword.word = :word")
 	@Transactional(readOnly = true)
 	Collection<Keyword> findByContent(@Param("word") String word);
+
+	List<Keyword> findByWordIn(Collection<String> words);
 }

@@ -34,10 +34,16 @@
 
 .keywordfont{
   font-family: 'Russo One', sans-serif;
-  font-size:0.8em;
+  font-size:1.4em;
   margin-bottom: 0.5em;
   padding:3px;
   margin:-2px;
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;          /* optional: prevents manual resize */
+  overflow: hidden;      /* hide scrollbars */
+  height: auto;
+  min-height: 1.5em;     /* avoid collapsing to nothing if empty */
 }
 
 .large-buttonfont{

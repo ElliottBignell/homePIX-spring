@@ -4,8 +4,6 @@
 
 <body>
 
-<script th:src="@{/resources/js/navigation.js}" type="text/javascript" async=""></script>
-
 <!-- Pass the tags to JavaScript -->
 <script th:if="${#authorization.expression('isAuthenticated')}" th:inline="javascript">
   /*<![CDATA[*/

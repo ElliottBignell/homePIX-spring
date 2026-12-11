@@ -66,4 +66,10 @@ public interface KeywordRelationshipsRepository extends CrudRepository<KeywordRe
 		"ORDER BY usage_count DESC, k.word",
 		nativeQuery = true)
 	List<Object[]> findByNameContainingOrderByUsageDesc();
+
+	@Query("select r from KeywordRelationships r " +
+		"where r.pictureFile.id in :pictureIds and r.keyword.id in :keywordIds")
+	List<KeywordRelationships> findByPictureIdInAndKeywordIdIn(
+		@Param("pictureIds") Collection<Integer> pictureIds,
+		@Param("keywordIds") Collection<Integer> keywordIds);
 }
