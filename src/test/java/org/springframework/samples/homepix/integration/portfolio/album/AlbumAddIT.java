@@ -48,7 +48,7 @@ public class AlbumAddIT {
 		assertTrue(album.toString().matches(".Album@.* id = 0, name = '" + name + "'."));
 		assertEquals(0, album.getCount());
 		assertNull(album.getThumbnail());
-		assertEquals(0, album.getThumbnail_id());
+		assertEquals(0, album.getThumbnail().getId());
 		assertNull(album.getDescription());
 	}
 

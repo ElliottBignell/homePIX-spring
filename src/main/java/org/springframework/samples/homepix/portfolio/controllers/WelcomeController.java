@@ -19,6 +19,8 @@ package org.springframework.samples.homepix.portfolio.controllers;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.samples.homepix.CanonicalRedirectFilter;
 import org.springframework.samples.homepix.CollectionRequestDTO;
 import org.springframework.samples.homepix.ResourceLoaderService;
@@ -154,7 +156,7 @@ class WelcomeController extends PaginationController {
 				"photo, sharing, portfolio, elliott, bignell"
 		);
 
-		model.put("collection", slides);
+		model.put("collection", new PageImpl<>(slides));
 
 		Collection<Album> results = this.albums.findByName("Slides");
 
@@ -162,7 +164,7 @@ class WelcomeController extends PaginationController {
 			model.put("fullUrl", "collection/58123");
 		}
 		else {
-			model.put("fullUrl", "collection/" + results.iterator().next().getThumbnail_id());
+			model.put("fullUrl", "collection/" + results.iterator().next().getThumbnail().getId());
 		}
 
 		pictureFileService.applyArguments(model, requestDTO);

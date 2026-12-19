@@ -19,6 +19,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
 import org.apache.coyote.CloseNowException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,24 +59,20 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.ModelAndView;
-import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
 
 import javax.imageio.*;
-import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 import java.awt.*;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.*;
-import java.nio.file.Files;
 import java.sql.SQLTransientConnectionException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.logging.Level;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 // Define a class-level logger
@@ -87,6 +84,7 @@ import java.util.stream.StreamSupport;
  * @author Michael Isvy
  * @author Elliott Bignell
  */
+@Slf4j
 @Controller
 public class BucketController extends PaginationController {
 
@@ -111,8 +109,10 @@ public class BucketController extends PaginationController {
 	@Autowired
 	EmailService emailService;
 
+	@Autowired
+	PictureFileService imageService;
+
 	// Allow only 1 conversion at a time to prevent OOM
-	private final Semaphore conversionSemaphore = new Semaphore(1);
 	private final Map<String, CompletableFuture<byte[]>> pendingConversions = new ConcurrentHashMap<>();
 
 	private final PictureFileService pictureFileService;
@@ -883,14 +883,55 @@ public class BucketController extends PaginationController {
 		return null;
 	}
 
+	private void getImageFileFromBucket(@PathVariable("directory") String directory,
+										@PathVariable("file") String file,
+										Integer resolution,
+										HttpServletResponse response,
+										HttpServletRequest request) {
+
+		try {
+			byte[] bytes = null;
+
+			switch (resolution) {
+				case 200:
+					bytes = imageService.getCompressed200pxBytes(directory, file);
+					break;
+				case 400:
+					bytes = imageService.getCompressed400pxBytes(directory, file);
+					break;
+				case 800:
+					bytes = imageService.getCompressed800pxBytes(directory, file);
+					break;
+				case 1600:
+					bytes = imageService.getCompressed1600pxBytes(directory, file);
+					break;
+			}
+			if (bytes == null) {
+				response.setStatus(HttpStatus.NOT_FOUND.value());
+				return;
+			}
+			response.setContentType("image/webp");
+			response.setContentLength(bytes.length);
+			response.getOutputStream().write(bytes);
+			response.getOutputStream().flush();
+		} catch (NoSuchKeyException e) {
+			log.info("Source image not found: " + directory + '/' + file);
+			response.setStatus(HttpStatus.NOT_FOUND.value());
+		} catch (ClientAbortException | CloseNowException e) {
+			log.info("Client disconnected during image streaming " + directory + '/' + file);
+		} catch (Exception e) {
+			log.error("Error processing image: " + directory + '/' + file, e);
+			response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
+		}
+	}
+
 	@GetMapping(value = "/web-images/{directory}/200px/{file}_200px.webp")
 	@Cacheable("getCompressedImageAsBytes")
 	public void getSmallFile200pxFromBucket(@PathVariable("directory") String directory,
 	                                                                         @PathVariable("file") String file,
 	                                                                         HttpServletResponse response,
-	                                                                         HttpServletRequest request) throws IOException
-	{
-		getSmallCompressedFileFromBucket(directory, file, 200, response, request);
+	                                                                         HttpServletRequest request) {
+		getImageFileFromBucket(directory, file, 200, response, request);
 	}
 
 	@GetMapping(value = "/web-images/{directory}/400px/{file}_400px_y.webp")
@@ -898,9 +939,8 @@ public class BucketController extends PaginationController {
 	public void getSmallFile400pxFromBucket(@PathVariable("directory") String directory,
 	                                                                         @PathVariable("file") String file,
 	                                                                         HttpServletResponse response,
-	                                                                         HttpServletRequest request) throws IOException
-	{
-		getSmallCompressedFileFromBucket(directory, file, 400, response, request);
+	                                                                         HttpServletRequest request) {
+		getImageFileFromBucket(directory, file, 400, response, request);
 	}
 
 	@GetMapping(value = "/web-images/{directory}/800px/{file}_800px_y.webp")
@@ -908,19 +948,16 @@ public class BucketController extends PaginationController {
 	public void getSmallFile800pxFromBucket(@PathVariable("directory") String directory,
 	                                                                         @PathVariable("file") String file,
 	                                                                         HttpServletResponse response,
-	                                                                         HttpServletRequest request) throws IOException
-	{
-		getSmallCompressedFileFromBucket(directory, file, 800, response, request);
+	                                                                         HttpServletRequest request) {
+		getImageFileFromBucket(directory, file, 800, response, request);
 	}
 
 	@GetMapping(value = "/web-images/{directory}/1600px/{file}_1600px_y.webp")
-	@Cacheable("getCompressedImage1600pxAsBytes")
-	public void getSmallFile1600pxFromBucket(@PathVariable("directory") String directory,
-	                                                                          @PathVariable("file") String file,
-	                                                                          HttpServletResponse response,
-	                                                                          HttpServletRequest request) throws IOException
-	{
-		getSmallCompressedFileFromBucket(directory, file, 1600, response, request);
+	public void serveImage1600(@PathVariable("directory") String directory,
+							   @PathVariable("file") String file,
+							   HttpServletResponse response,
+							   HttpServletRequest request) {
+		getImageFileFromBucket(directory, file, 1600, response, request);
 	}
 
 	@CacheEvict(value = { "getCompressedImageAsBytes" }, allEntries = true)
@@ -997,63 +1034,9 @@ public class BucketController extends PaginationController {
 	public void getSmallCompressedFileFromBucket(
 		@PathVariable("directory") String directory,
 		@PathVariable("file") String file,
-		@PathVariable("size") Integer size,
-		HttpServletResponse response,
-        HttpServletRequest request) throws IOException {
+		@PathVariable("size") Integer size) throws IOException, InterruptedException {
 
-		String compressedPath = directory + "/" + size + "px/" + file + "_" + size + "px";
-		boolean portrait = size != 200;
-
-		try {
-			String key = "jpegs/" + compressedPath + ".webp";
-
-			if (objectExists(key)) {
-
-				// Stream directly - no async, no lambda
-				try (InputStream s3Stream = downloadFileStream(key);
-				     OutputStream out = response.getOutputStream()) {
-					s3Stream.transferTo(out);
-					out.flush();
-				}
-				return;
-			}
-
-			// Generate image
-			logger.info("Compressed file missing; creating " + directory + '/' + file + "_" + size + "px");
-			byte[] compressedImage = generateAndSaveCompressedImage(directory, file, size, portrait, compressedPath);
-
-			if (compressedImage != null) {
-				response.getOutputStream().write(compressedImage);
-				response.getOutputStream().flush();
-			} else {
-				response.setStatus(HttpStatus.NOT_FOUND.value());
-			}
-		} catch (NoSuchKeyException e) {
-			// Source file missing
-			logger.info("Source image not found: " + directory + '/' + file);
-			response.setStatus(HttpStatus.NOT_FOUND.value());
-		} catch (ClientAbortException | CloseNowException e) {
-			// Client disconnected - normal, don't log as error
-			logger.info("Client disconnected during image streaming" + directory + '/' + file);
-		} catch (Exception e) {
-			logger.error("Error processing image: " + directory + '/' + file, e);
-		}
-	}
-
-	private boolean objectExists(String key) {
-		try {
-			HeadObjectRequest headRequest = HeadObjectRequest.builder()
-				.bucket(bucketName)
-				.key(key)
-				.build();
-			folderService.getS3Client().headObject(headRequest);
-			return true;
-		} catch (NoSuchKeyException e) {
-			return false;
-		} catch (Exception e) {
-			logger.warn("Error checking existence of " + key, e);
-			return false;
-		}
+		imageService.getSmallCompressedFileFromBucket(directory, file, size);
 	}
 
 	// Helper method to check if file exists without downloading
@@ -1068,162 +1051,6 @@ public class BucketController extends PaginationController {
 			return true;
 		} catch (NoSuchKeyException e) {
 			return false;
-		}
-	}
-
-	private byte[] convertToSmallWebPFixedHeightStreaming(int height, boolean portrait, InputStream imageStream, float quality) throws Exception {
-
-		// Use ImageIO with streaming to avoid loading full image twice
-		try (ImageInputStream iis = ImageIO.createImageInputStream(imageStream)) {
-			Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
-			if (!readers.hasNext()) {
-				throw new IOException("No image reader found");
-			}
-
-			ImageReader reader = readers.next();
-			reader.setInput(iis);
-
-			// Get dimensions without loading full image
-			int originalWidth = reader.getWidth(0);
-			int originalHeight = reader.getHeight(0);
-
-			// Calculate target dimensions
-			int targetHeight;
-			int targetWidth;
-
-			if (portrait) {
-				targetWidth = height;
-				targetHeight = (int) ((double) originalHeight / originalWidth * targetWidth);
-			} else {
-				targetHeight = height;
-				targetWidth = (int) ((double) originalWidth / originalHeight * targetHeight);
-			}
-
-			// If image is already small enough, we can't return original here
-			// because we don't have the original bytes. Just process it anyway.
-			// (Small images won't cause OOM)
-
-			// Read only what we need with subsampling for large images
-			ImageReadParam param = reader.getDefaultReadParam();
-			if (originalWidth > 3000 || originalHeight > 3000) {
-				int subsampling = Math.max(2, originalWidth / 2000);
-				param.setSourceSubsampling(subsampling, subsampling, 0, 0);
-			}
-
-			BufferedImage original = reader.read(0, param);
-
-			// Scale down
-			BufferedImage scaled = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_RGB);
-			Graphics2D g2d = scaled.createGraphics();
-			g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-			g2d.drawImage(original, 0, 0, targetWidth, targetHeight, null);
-			g2d.dispose();
-
-			// Convert to WebP using streaming
-			ByteArrayOutputStream webpOutputStream = new ByteArrayOutputStream();
-
-			// Use Java's built-in WebP writer if available, otherwise use cwebp
-			if (hasWebPWriter()) {
-				ImageWriter writer = ImageIO.getImageWritersByMIMEType("image/webp").next();
-				writer.setOutput(ImageIO.createImageOutputStream(webpOutputStream));
-				writer.write(scaled);
-			} else {
-				// Fall back to cwebp process
-				webpOutputStream.write(convertToWebPWithProcess(scaled, quality));
-			}
-
-			return webpOutputStream.toByteArray();
-		}
-	}
-
-	private boolean hasWebPWriter() {
-		return ImageIO.getImageWritersByMIMEType("image/webp").hasNext();
-	}
-
-	private byte[] convertToWebPWithProcess(BufferedImage image, float quality) throws Exception {
-		// Write to temp JPEG with streaming
-		File tempJpeg = File.createTempFile("resized", ".jpg");
-		try {
-			ImageIO.write(image, "jpg", tempJpeg);
-
-			// Convert to WebP
-			File tempWebP = File.createTempFile("output", ".webp");
-			try {
-				ProcessBuilder pb = new ProcessBuilder(
-					"cwebp", "-q", String.valueOf((int)(quality * 100)),
-					tempJpeg.getAbsolutePath(), "-o", tempWebP.getAbsolutePath()
-				);
-				pb.environment().put("PATH", "/usr/local/bin:/usr/bin:/bin");
-				pb.redirectErrorStream(true);
-				Process process = pb.start();
-				int exitCode = process.waitFor();
-
-				if (exitCode != 0) {
-					throw new IOException("cwebp failed with exit code: " + exitCode);
-				}
-
-				// Read result
-				byte[] result = Files.readAllBytes(tempWebP.toPath());
-				return result;
-
-			} finally {
-				tempWebP.delete();
-			}
-		} finally {
-			tempJpeg.delete();
-		}
-	}
-
-	private byte[] generateAndSaveCompressedImage(String directory, String file, int height, boolean portrait, String compressedPath) throws InterruptedException {
-
-		// Use semaphore to limit concurrent conversions
-		if (!conversionSemaphore.tryAcquire(30, TimeUnit.SECONDS)) {
-			logger.warn("Conversion queue full, skipping: " + directory + '/' + file);
-			return null;
-		}
-
-		try {
-			// Stream original image directly from S3 - NO byte array loading!
-			try (InputStream imageStream = downloadFileStream("jpegs/" + directory + "/" + file + ".jpg")) {
-
-				// Convert using streaming - passes the InputStream directly
-				byte[] compressedBytes = convertToSmallWebPFixedHeightStreaming(height, portrait, imageStream, 1f);
-
-				if (compressedBytes == null) {
-					return null;
-				}
-
-				// Save to S3 asynchronously
-				CompletableFuture.runAsync(() -> {
-					try {
-						PutObjectRequest putObjectRequest = PutObjectRequest.builder()
-							.bucket(bucketName)
-							.key("jpegs/" + compressedPath + ".webp")
-							.build();
-
-						folderService.getS3Client().putObject(putObjectRequest,
-							software.amazon.awssdk.core.sync.RequestBody.fromBytes(compressedBytes));
-						logger.debug("Cached thumbnail: " + compressedPath);
-					} catch (Exception e) {
-						logger.warn("Failed to cache compressed image: " + compressedPath, e);
-					}
-				});
-
-				return compressedBytes;
-			}
-
-		} catch (NoSuchKeyException e) {
-			logger.info("Source image not found: " + directory + '/' + file);
-			return null;
-		} catch (OutOfMemoryError e) {
-			logger.error("OOM during conversion: " + directory + '/' + file);
-			System.gc(); // Attempt cleanup
-			return null;
-		} catch (Exception e) {
-			logger.error("Error generating thumbnail: " + directory + '/' + file, e);
-			return null;
-		} finally {
-			conversionSemaphore.release();
 		}
 	}
 
@@ -1424,9 +1251,9 @@ public class BucketController extends PaginationController {
 
 		try {
 			// Check if file exists first (cheap HEAD request)
-			if (objectExists(watermarkedPath)) {
+			if (folderService.objectExists(watermarkedPath)) {
 				// Stream the file directly to client
-				try (InputStream s3Stream = downloadFileStream(watermarkedPath);
+				try (InputStream s3Stream = folderService.downloadFileStream(watermarkedPath);
 				     OutputStream out = response.getOutputStream()) {
 					s3Stream.transferTo(out);
 					out.flush();

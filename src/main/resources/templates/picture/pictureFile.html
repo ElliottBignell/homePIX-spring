@@ -733,7 +733,7 @@ function remove_keyword( keyword, pic_id ) {
         </div>
       </div>
     </c>
-    <c th:if="${errorMessage == null}">
+    <c th:if="${errorMessage == null && picture != null}">
       <div id="frame" class="homepix-picture-standalone">
         <img th:id="@{picture-__${picture.id}__}"
              class="lazyload imageinlist imageresponsive"
@@ -1107,7 +1107,7 @@ function remove_keyword( keyword, pic_id ) {
                     </span>
                     <span th:if="${keyword_list != null}" class="dynamic_keywords">
                       <span id="keywords" class="titlecontent" th:each="word : ${keyword_list}">
-                        <button type="button" class="keywordfont" data-react-toolbox="button">
+                        <button type="button" class="keywordbtn" data-react-toolbox="button">
                           <span th:text="${word.word}"></span>
                           <span>
                             <a th:onclick="@{remove_keyword('__${word.word}__',__${picture.id}__);}">

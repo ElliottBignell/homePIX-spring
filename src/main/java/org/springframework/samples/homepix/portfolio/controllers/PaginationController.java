@@ -1172,7 +1172,7 @@ public abstract class PaginationController implements AutoCloseable {
 		try {
 
 	        // Use streaming instead of loading entire file
-			try (InputStream s3Stream = downloadFileStream(path + ".exif")) {
+			try (InputStream s3Stream = folderService.downloadFileStream(path + ".exif")) {
 
 				// Use StAX parser which streams through XML without loading everything
 				XMLInputFactory xmlInputFactory = XMLInputFactory.newInstance();
@@ -1327,17 +1327,6 @@ public abstract class PaginationController implements AutoCloseable {
 		return responseResponseBytes.asByteArray();
 	}
 
-	protected InputStream downloadFileStream(String objectKey) throws IOException {
-
-		GetObjectRequest objectRequest = GetObjectRequest.builder()
-			.bucket(bucketName)
-			.key(objectKey)
-			.build();
-
-		// This returns a streaming response - doesn't load into memory!
-		return folderService.getS3Client().getObject(objectRequest);
-	}
-
 	protected Comparator<PictureFile> getOrderComparator(
 		CollectionRequestDTO requestDTO
 	) {
@@ -1427,7 +1416,7 @@ public abstract class PaginationController implements AutoCloseable {
 			pictureFileService.applyArguments(model, requestDTO);
 
 			Folder folder = buckets.iterator().next();
-			model.put("collection", results);
+			model.put("collection", new PageImpl<>(results));
 			model.put("folder", folder);
 
 			return template;

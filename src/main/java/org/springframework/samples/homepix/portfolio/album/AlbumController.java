@@ -17,6 +17,7 @@ package org.springframework.samples.homepix.portfolio.album;
 
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.samples.homepix.UserRepository;
 import org.springframework.samples.homepix.portfolio.folder.FolderService;
 import org.springframework.samples.homepix.portfolio.controllers.PaginationController;
@@ -52,6 +53,9 @@ public class AlbumController extends PaginationController {
 
 	@Autowired
 	UserRepository userRepository;
+
+	@Value("${homepix.album.fallback-thumbnail-id}")
+	private int fallbackThumbnailId;
 
 	@Autowired
 	public AlbumController(AlbumRepository albums,
@@ -108,7 +112,11 @@ public class AlbumController extends PaginationController {
 				Optional<User> user = userRepository.findByUsername(username);
 				album.setCount(0);
 				album.setUser_id(user.get());
-				album.setThumbnail_id(62509); //TODO: Eliminate magic number
+
+				int[] id_numbers = {fallbackThumbnailId};
+				List<Integer> numbers = Arrays.stream(id_numbers).boxed().collect(Collectors.toList());
+				List<PictureFile> pictures = pictureFiles.findAllById(numbers);
+				album.setThumbnail(pictures.get(0)); //TODO: >Eliminate magic number
 
 				this.albums.save(album);
 			}
@@ -201,6 +209,7 @@ public class AlbumController extends PaginationController {
 		Iterable<Album> results = this.albums.findAll();
 		Iterator<Album> iter = results.iterator();
 
+		//TODO: There are write operations here tha tdo not belong in a GET handler
 		while (iter.hasNext()) {
 
 			Album nextAlbum = iter.next();

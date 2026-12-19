@@ -153,7 +153,7 @@ public class AlbumContentBaseController extends PaginationController {
 		model.put("link_params", "");
 
 		if (album.getThumbnail() != null) {
-			model.put("fullUrl", "collection/" + album.getThumbnail_id());
+			model.put("fullUrl", "collection/" + album.getThumbnail().getId());
 			model.put("picture", album.getThumbnail());
 		}
 		else if (!content.isEmpty()) {

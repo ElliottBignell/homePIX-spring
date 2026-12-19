@@ -5,6 +5,128 @@ var allFigures = [];
 var allVocabulary = new Set();
 const STORAGE_KEY = 'keywordVocabulary';
 
+
+document.addEventListener("DOMContentLoaded", function() {
+
+    // Get all figure elements
+    var figures = document.querySelectorAll("figure img");
+
+    // Iterate over each figure
+    figures.forEach(function(figure) {
+
+        // Add keydown event listener
+        figure.addEventListener("keydown", function(event) {
+
+            // Check if the key pressed is the "Delete" key
+            if (event.key === "Delete") {
+
+                // Trigger your delete event or function here
+                // For example, you can call a function to delete the figure
+                deleteFigure( getSelectedFigureIDs() );
+            }
+        });
+    });
+
+    // Function to delete the figure
+    function deleteFigure(figures) {
+
+        console.log(figures);
+
+        $.ajax({
+
+            url: '/organise/delete/' + figures,
+            method: 'GET',
+            dataType: 'text',
+            success: function(response) {
+
+                if (response === 'Deleted successfully') {
+
+                    console.log(response);
+
+                    // Split the comma-separated list of IDs
+                    var idArray = figures.split(',');
+
+                    // Iterate over each ID
+                    idArray.forEach(function(id) {
+
+                        // Construct the figure ID
+                        var figureId = 'figure-' + id.trim();
+
+                        console.log(figureId);
+
+                        // Get the element by ID
+                        var element = document.getElementById(figureId);
+
+                        // If element exists, remove it from the DOM
+                        if (element) {
+                            element.remove();
+                        }
+                    });
+                } else {
+                    // Handle other success cases if needed
+                }
+            },
+            error: function(error) {
+                console.error('Error:', error);
+            }
+        });
+    }
+
+    var keywordSet = new Set();
+
+    // Iterate over each figure
+    figures.forEach(function(figure) {
+
+        // Add click event listener
+        figure.addEventListener("click", function(event) {
+
+            // Get the ID of the clicked figure
+            var figureId = figure.id.replace("picture", "");
+
+            // Get the src and data-src properties of the clicked img
+            var src = figure.getAttribute("src");
+            var dataSrc = figure.getAttribute("data-src");
+
+            // Remove "/200px" from dataSrc
+            dataSrc = dataSrc.replace("/200px", "");
+
+            // Remove "_200px" from dataSrc
+            dataSrc = dataSrc.replace("_200px", "");
+
+            // Create a new img element
+            var newImg = document.createElement("img");
+            newImg.setAttribute("src", src);
+            newImg.setAttribute("data-src", dataSrc);
+            newImg.classList.add("lazyload", "imageinlist");
+            newImg.setAttribute("style", "position:relative;top:0;left:0;width:75vw;height:75vh;object-fit:contain;object-position:left center;");
+
+            setHiddenKeywordTags(keywordSet, figureId);
+        });
+    });
+});
+
+function getSelectedFigureIDs() {
+
+    // Select all elements with the class "selected"
+    var selectedFigures = document.querySelectorAll('.selected');
+
+    // Array to store IDs
+    var idList = [];
+
+    // Iterate over selected elements
+    selectedFigures.forEach(function(figure) {
+        // Extract numeric part from ID
+        var id = figure.id.split('-')[1];
+        // Add ID to list
+        idList.push(id);
+    });
+
+    // Convert array to comma-delimited string
+    var idString = idList.join(',');
+
+    return idString;
+}
+
 function loadVocabulary() {
     try {
         const stored = localStorage.getItem(STORAGE_KEY);
@@ -39,7 +161,7 @@ async function doTitles(ids) {
                 });
 
                 var container = $('#title').empty();
-                container.text(titleList.join("\n"))
+                container.val(titleList.join("\n"))
             }
         ));
     }
@@ -65,7 +187,7 @@ async function doButtons(ids) {
 
                     $('<button>')
                         .attr('type', 'button')
-                        .addClass('keywordfont')
+                        .addClass('keywordbtn')
                         .attr('data-keyword', kw)          // safer than embedding in an onClick string
                         .text(kw + ' ')
                         .append($('<i>').addClass('glyphicon glyphicon-remove'))
@@ -111,8 +233,6 @@ async function refreshVocabulary(vocabulary) {
                 }
             })
             .appendTo(container);
-        $('<br>')
-            .appendTo(container);
     });
 }
 
@@ -146,7 +266,7 @@ async function refreshKeywordButtons() {
     keywordList.forEach(function (kw) {
         $('<button>')
             .attr('type', 'button')
-            .addClass('keywordfont')
+            .addClass('keywordbtn')
             .attr('data-keyword', kw)
             .text(kw + ' ')
             .append($('<i>').addClass('glyphicon glyphicon-remove'))
@@ -309,8 +429,38 @@ $(document).ready(function() {
                     $('figure').removeClass('selected');
                     refreshKeywordButtons().then(r => console.log(r));
                     $('#selected-count').text($('.selected').length + " pictures selected");
+                    $("textarea#title").val("");
+                    $("textarea#vocabulary").val("");
                 }
                 break;
+            }
+        }
+    });
+
+    $(document).on('keydown', function(e) {
+
+        if ( event.target == document.body || event.target.nodeType == 1 )
+        {
+            var code = (event.keyCode ? event.keyCode : event.which);
+
+            switch ( code ) {
+                case 16: //Shift
+                    isShiftPressed = true;
+                    break;
+                case 17: //Ctrl
+                    isCtrlPressed = true;
+                    break;
+
+                case 27: //Escape
+                    if (isCtrlPressed) {
+                        event.preventDefault();
+                        $('figure').removeClass('selected');
+                        refreshKeywordButtons().then(r => console.log(r));
+                        $('#selected-count').text($('.selected').length + " pictures selected");
+                        $("textarea#title").val("");
+                        $("textarea#vocabulary").val("");
+                    }
+                    break;
             }
         }
     });
@@ -589,5 +739,87 @@ $(document).ready(function() {
     // Also re-fit on window resize, since wrapping changes with width
     window.addEventListener('resize', function () {
         document.querySelectorAll('textarea.keywordfont').forEach(autoGrow);
+    });
+
+    // From https://gist.github.com/beiyuu/2029907
+    $.fn.selectRange = function(start, end) {
+        var e = document.getElementById($(this).attr('id')); // I don't know why... but $(this) don't want to work today :-/
+        if (!e) return;
+        else if (e.setSelectionRange) { e.focus(); e.setSelectionRange(start, end); } /* WebKit */
+        else if (e.createTextRange) { var range = e.createTextRange(); range.collapse(true); range.moveEnd('character', end); range.moveStart('character', start); range.select(); } /* IE */
+        else if (e.selectionStart) { e.selectionStart = start; e.selectionEnd = end; }
+    };
+
+    var t;
+
+    function isSubset(subset, superset) {
+        for (const item of subset) {
+            if (!superset.has(item)) return false;
+        }
+        return true;
+    }
+
+    $('#vocabulary').on('input propertychange', function() {
+
+        var self = this;
+        clearTimeout(t);
+
+        t = setTimeout(function() {
+
+            var term = $.trim(self.value).toLowerCase();
+            var autoComplete = "";
+            var termsArray = term.split(',')
+                .map(s => s.trim())
+                .filter(Boolean);
+            var finalTerm = termsArray[termsArray.length - 1];
+
+            $("textarea.keywordfont").each(function() {
+
+                var completion = $(this).val();
+                const exp = '\\b' + finalTerm;
+                const re = new RegExp(exp, "i");
+                var match = finalTerm && re.test(completion);
+
+                var keywordSet = new Set();
+                var wordsSet = new Set();
+                completion.split(',')
+                    .map(s => s.trim())
+                    .filter(Boolean)
+                    .forEach(kw => keywordSet.add(kw));
+                term.split(',')
+                    .map(s => s.trim())
+                    .filter(Boolean)
+                    .forEach(kw => wordsSet.add(kw));
+
+                const word = [...keywordSet].find(f => re.test(f));
+                if (word !== undefined) {
+
+                    wordsSet.delete(finalTerm);
+                    wordsSet.add(word);
+
+                    const subset = isSubset(wordsSet, keywordSet);
+                    keywordSet.delete(word);
+
+                    if (match && completion.length > 0) {
+                        if (autoComplete === "") {
+
+                            var remainingSet = keywordSet.difference(wordsSet);
+                            autoComplete = Array.from(remainingSet).join(', ');
+                            remnant = finalTerm.length < word.length ? word.slice(finalTerm.length - word.length) : "";
+                            autoComplete = remnant + ", " + autoComplete;
+
+                            $("textarea#vocabulary").val(term + autoComplete);
+                            $("textarea#vocabulary").selectRange(term.length, term.length + autoComplete.length);
+                        }
+                        $(this).toggle(subset);
+                    } else {
+                        $(this).toggle(false);
+                    }
+                }
+                else {
+                    $(this).toggle(false);
+                }
+            });
+        }, 150);
     });
 });

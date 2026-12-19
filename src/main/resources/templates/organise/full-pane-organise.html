@@ -96,7 +96,7 @@
 
         <div class="organise-right">
           <span id="selected-count" class="keywordfont">0 pictures selected</span>
-          <button id="clear-selection" class="keywordfont">Clear selection</button>
+          <button id="clear-selection" class="keywordbtn">Clear selection</button>
           <form id="submit_title" action="" method="get" class="text-form">
             <!--<input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />-->
             <div class="multiline-text">
@@ -125,130 +125,6 @@
     </div>
   </div>
 </div>
-
-  <script>
-    document.addEventListener("DOMContentLoaded", function() {
-
-      // Get all figure elements
-      var figures = document.querySelectorAll("figure img");
-
-      // Iterate over each figure
-      figures.forEach(function(figure) {
-
-        // Add keydown event listener
-        figure.addEventListener("keydown", function(event) {
-
-          // Check if the key pressed is the "Delete" key
-          if (event.key === "Delete") {
-
-            // Trigger your delete event or function here
-            // For example, you can call a function to delete the figure
-            deleteFigure( getSelectedFigureIDs() );
-          }
-        });
-      });
-
-      // Function to delete the figure
-      function deleteFigure(figures) {
-
-        console.log(figures);
-
-        $.ajax({
-
-          url: '/organise/delete/' + figures,
-          method: 'GET',
-          dataType: 'text',
-          success: function(response) {
-
-            if (response === 'Deleted successfully') {
-
-              console.log(response);
-
-              // Split the comma-separated list of IDs
-              var idArray = figures.split(',');
-
-              // Iterate over each ID
-              idArray.forEach(function(id) {
-
-                // Construct the figure ID
-                var figureId = 'figure-' + id.trim();
-
-                console.log(figureId);
-
-                // Get the element by ID
-                var element = document.getElementById(figureId);
-
-                // If element exists, remove it from the DOM
-                if (element) {
-                  element.remove();
-                }
-              });
-            } else {
-              // Handle other success cases if needed
-            }
-          },
-          error: function(error) {
-            console.error('Error:', error);
-          }
-        });
-       }
-
-      var keywordSet = new Set();
-
-      // Iterate over each figure
-      figures.forEach(function(figure) {
-
-        // Add click event listener
-        figure.addEventListener("click", function(event) {
-
-          // Get the ID of the clicked figure
-          var figureId = figure.id.replace("picture", "");
-
-          // Get the src and data-src properties of the clicked img
-          var src = figure.getAttribute("src");
-          var dataSrc = figure.getAttribute("data-src");
-
-          // Remove "/200px" from dataSrc
-          dataSrc = dataSrc.replace("/200px", "");
-
-          // Remove "_200px" from dataSrc
-          dataSrc = dataSrc.replace("_200px", "");
-
-          // Create a new img element
-          var newImg = document.createElement("img");
-          newImg.setAttribute("src", src);
-          newImg.setAttribute("data-src", dataSrc);
-          newImg.classList.add("lazyload", "imageinlist");
-          newImg.setAttribute("style", "position:relative;top:0;left:0;width:75vw;height:75vh;object-fit:contain;object-position:left center;");
-
-          setHiddenKeywordTags(keywordSet, figureId);
-        });
-      });
-    });
-
-    function getSelectedFigureIDs() {
-
-        // Select all elements with the class "selected"
-        var selectedFigures = document.querySelectorAll('.selected');
-
-        // Array to store IDs
-        var idList = [];
-
-        // Iterate over selected elements
-        selectedFigures.forEach(function(figure) {
-            // Extract numeric part from ID
-            var id = figure.id.split('-')[1];
-            // Add ID to list
-            idList.push(id);
-        });
-
-        // Convert array to comma-delimited string
-        var idString = idList.join(',');
-
-        return idString;
-    }
-
-  </script>
 
   </body>
   </html>

@@ -1,14 +1,20 @@
 package org.springframework.samples.homepix.portfolio.collection;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.transaction.Transactional;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
+import org.apache.coyote.CloseNowException;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.repository.query.Param;
+import org.springframework.http.HttpStatus;
 import org.springframework.samples.homepix.CollectionRequestDTO;
 import org.springframework.samples.homepix.portfolio.controllers.PaginationController;
 import org.springframework.samples.homepix.portfolio.folder.Folder;
 import org.springframework.samples.homepix.portfolio.folder.FolderRepository;
+import org.springframework.samples.homepix.portfolio.folder.FolderService;
 import org.springframework.samples.homepix.portfolio.maps.MapUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.domain.Specification;
@@ -18,13 +24,20 @@ import org.springframework.samples.homepix.portfolio.filtering.SearchTextSpecifi
 import org.springframework.samples.homepix.portfolio.filtering.SortDirection;
 import org.springframework.data.domain.Sort;
 
-import java.io.IOException;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
 import java.util.*;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -33,8 +46,18 @@ import java.util.stream.Collectors;
 
 import org.springframework.samples.homepix.portfolio.keywords.KeywordRelationshipsRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.PathVariable;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
+import javax.imageio.ImageReader;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageInputStream;
 
 // Service Layer
+@Slf4j
 @Service
 public class PictureFileService {
 
@@ -45,9 +68,15 @@ public class PictureFileService {
 	protected FolderRepository folderRepository;
 
 	@Autowired
+	protected FolderService folderService;
+
+	@Autowired
 	private KeywordRelationshipsRepository keywordRelationshipRepository;
 
 	private record SearchQuery(SearchMode mode, String term) {}
+	private final Semaphore conversionSemaphore = new Semaphore(1);
+
+	protected static final String bucketName = "picture-files";
 
 	private enum SearchMode {
 		NO_KEYWORDS {
@@ -684,5 +713,204 @@ public class PictureFileService {
 		return picture.getFolderName();
 		// or picture.getS3Key() + ".exif.xml"
 		// or whatever you already use when calling getExifEntries(...)
+	}
+
+	@Cacheable(value = "getCompressedImage1600pxAsBytes", key = "#directory + '/' + #file")
+	public byte[] getCompressed1600pxBytes(String directory, String file) throws IOException, InterruptedException {
+		return getSmallCompressedFileFromBucket(directory, file, 1600);
+	}
+
+	@Cacheable(value = "getCompressedImage1600pxAsBytes", key = "#directory + '/' + #file")
+	public byte[] getCompressed800pxBytes(String directory, String file) throws IOException, InterruptedException {
+		return getSmallCompressedFileFromBucket(directory, file, 800);
+	}
+
+	@Cacheable(value = "getCompressedImage400pxAsBytes", key = "#directory + '/' + #file")
+	public byte[] getCompressed400pxBytes(String directory, String file) throws IOException, InterruptedException {
+		return getSmallCompressedFileFromBucket(directory, file, 400);
+	}
+
+	@Cacheable(value = "getCompressedImage200pxAsBytes", key = "#directory + '/' + #file")
+	public byte[] getCompressed200pxBytes(String directory, String file) throws IOException, InterruptedException {
+		return getSmallCompressedFileFromBucket(directory, file, 200);
+	}
+
+	/**
+	 * Returns the compressed webp bytes. Does NOT write to any response.
+	 * Throws NoSuchKeyException if source is missing, returns null if generation fails.
+	 */
+	public byte[] getSmallCompressedFileFromBucket(String directory, String file, Integer size)
+		throws IOException, InterruptedException {
+
+		String compressedPath = directory + "/" + size + "px/" + file + "_" + size + "px";
+		boolean portrait = size != 200;
+		String key = "jpegs/" + compressedPath + ".webp";
+
+		if (folderService.objectExists(key)) {
+			try (InputStream s3Stream = folderService.downloadFileStream(key)) {
+				return s3Stream.readAllBytes();   // ← bytes, not response
+			}
+		}
+
+		// Generate image
+		log.info("Compressed file missing; creating " + directory + '/' + file + "_" + size + "px");
+		byte[] compressedImage = generateAndSaveCompressedImage(directory, file, size, portrait, compressedPath);
+		return compressedImage; // may be null on failure
+	}
+
+	private byte[] generateAndSaveCompressedImage(String directory, String file, int height, boolean portrait, String compressedPath) throws InterruptedException {
+
+		// Use semaphore to limit concurrent conversions
+		if (!conversionSemaphore.tryAcquire(30, TimeUnit.SECONDS)) {
+			log.warn("Conversion queue full, skipping: " + directory + '/' + file);
+			return null;
+		}
+
+		try {
+			// Stream original image directly from S3 - NO byte array loading!
+			try (InputStream imageStream = folderService.downloadFileStream("jpegs/" + directory + "/" + file + ".jpg")) {
+
+				// Convert using streaming - passes the InputStream directly
+				byte[] compressedBytes = convertToSmallWebPFixedHeightStreaming(height, portrait, imageStream, 1f);
+
+				if (compressedBytes == null) {
+					return null;
+				}
+
+				// Save to S3 asynchronously
+				CompletableFuture.runAsync(() -> {
+					try {
+						PutObjectRequest putObjectRequest = PutObjectRequest.builder()
+							.bucket(bucketName)
+							.key("jpegs/" + compressedPath + ".webp")
+							.build();
+
+						folderService.getS3Client().putObject(putObjectRequest,
+							software.amazon.awssdk.core.sync.RequestBody.fromBytes(compressedBytes));
+						log.debug("Cached thumbnail: " + compressedPath);
+					} catch (Exception e) {
+						log.warn("Failed to cache compressed image: " + compressedPath, e);
+					}
+				});
+
+				return compressedBytes;
+			}
+
+		} catch (NoSuchKeyException e) {
+			log.info("Source image not found: " + directory + '/' + file);
+			return null;
+		} catch (OutOfMemoryError e) {
+			log.error("OOM during conversion: " + directory + '/' + file);
+			System.gc(); // Attempt cleanup
+			return null;
+		} catch (Exception e) {
+			log.error("Error generating thumbnail: " + directory + '/' + file, e);
+			return null;
+		} finally {
+			conversionSemaphore.release();
+		}
+	}
+
+	private byte[] convertToSmallWebPFixedHeightStreaming(int height, boolean portrait, InputStream imageStream, float quality) throws Exception {
+
+		// Use ImageIO with streaming to avoid loading full image twice
+		try (ImageInputStream iis = ImageIO.createImageInputStream(imageStream)) {
+			Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+			if (!readers.hasNext()) {
+				throw new IOException("No image reader found");
+			}
+
+			ImageReader reader = readers.next();
+			reader.setInput(iis);
+
+			// Get dimensions without loading full image
+			int originalWidth = reader.getWidth(0);
+			int originalHeight = reader.getHeight(0);
+
+			// Calculate target dimensions
+			int targetHeight;
+			int targetWidth;
+
+			if (portrait) {
+				targetWidth = height;
+				targetHeight = (int) ((double) originalHeight / originalWidth * targetWidth);
+			} else {
+				targetHeight = height;
+				targetWidth = (int) ((double) originalWidth / originalHeight * targetHeight);
+			}
+
+			// If image is already small enough, we can't return original here
+			// because we don't have the original bytes. Just process it anyway.
+			// (Small images won't cause OOM)
+
+			// Read only what we need with subsampling for large images
+			ImageReadParam param = reader.getDefaultReadParam();
+			if (originalWidth > 3000 || originalHeight > 3000) {
+				int subsampling = Math.max(2, originalWidth / 2000);
+				param.setSourceSubsampling(subsampling, subsampling, 0, 0);
+			}
+
+			BufferedImage original = reader.read(0, param);
+
+			// Scale down
+			BufferedImage scaled = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_RGB);
+			Graphics2D g2d = scaled.createGraphics();
+			g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+			g2d.drawImage(original, 0, 0, targetWidth, targetHeight, null);
+			g2d.dispose();
+
+			// Convert to WebP using streaming
+			ByteArrayOutputStream webpOutputStream = new ByteArrayOutputStream();
+
+			// Use Java's built-in WebP writer if available, otherwise use cwebp
+			if (hasWebPWriter()) {
+				ImageWriter writer = ImageIO.getImageWritersByMIMEType("image/webp").next();
+				writer.setOutput(ImageIO.createImageOutputStream(webpOutputStream));
+				writer.write(scaled);
+			} else {
+				// Fall back to cwebp process
+				webpOutputStream.write(convertToWebPWithProcess(scaled, quality));
+			}
+
+			return webpOutputStream.toByteArray();
+		}
+	}
+
+	private boolean hasWebPWriter() {
+		return ImageIO.getImageWritersByMIMEType("image/webp").hasNext();
+	}
+
+	private byte[] convertToWebPWithProcess(BufferedImage image, float quality) throws Exception {
+		// Write to temp JPEG with streaming
+		File tempJpeg = File.createTempFile("resized", ".jpg");
+		try {
+			ImageIO.write(image, "jpg", tempJpeg);
+
+			// Convert to WebP
+			File tempWebP = File.createTempFile("output", ".webp");
+			try {
+				ProcessBuilder pb = new ProcessBuilder(
+					"cwebp", "-q", String.valueOf((int)(quality * 100)),
+					tempJpeg.getAbsolutePath(), "-o", tempWebP.getAbsolutePath()
+				);
+				pb.environment().put("PATH", "/usr/local/bin:/usr/bin:/bin");
+				pb.redirectErrorStream(true);
+				Process process = pb.start();
+				int exitCode = process.waitFor();
+
+				if (exitCode != 0) {
+					throw new IOException("cwebp failed with exit code: " + exitCode);
+				}
+
+				// Read result
+				byte[] result = Files.readAllBytes(tempWebP.toPath());
+				return result;
+
+			} finally {
+				tempWebP.delete();
+			}
+		} finally {
+			tempJpeg.delete();
+		}
 	}
 }

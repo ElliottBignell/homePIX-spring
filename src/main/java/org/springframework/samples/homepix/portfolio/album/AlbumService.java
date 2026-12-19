@@ -1,6 +1,7 @@
 package org.springframework.samples.homepix.portfolio.album;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.samples.homepix.Role;
@@ -28,6 +29,9 @@ public class AlbumService {
 	@Autowired
 	private AlbumContentRepository albumContentRepository;
 
+	@Value("${homepix.album.fallback-thumbnail-id}")
+	private int fallbackThumbnailId;
+
 	public Map<Integer, PictureFile> getThumbnailsMap(Iterable<Album> albums) {
 
 		List<Integer> thumbnailIds =
@@ -35,7 +39,7 @@ public class AlbumService {
             .map(Album::getThumbnail)
             .map(t -> Optional.ofNullable(t)
                              .map(PictureFile::getId)
-                             .orElse(62509)) //TODO: Eliminate magic number
+                             .orElse(fallbackThumbnailId)) //TODO: Eliminate magic number
 			.collect(Collectors.toList()); // Collect the results into a List
 
 		// Create a map of thumbnail ID to PictureFile
@@ -64,7 +68,7 @@ public class AlbumService {
 
 			if (!content.isEmpty()) {
 
-				int thumbnailId = album.getThumbnail_id();
+				int thumbnailId = album.getThumbnail().getId();
 
 				Optional<PictureFile> pictureFile = pictureFileRepository.findById(thumbnailId);
 				PictureFile picture = null;

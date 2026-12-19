@@ -50,8 +50,9 @@ public class Album {
 	@Column(name = "picture_count")
 	private int count;
 
-	@Column(name = "thumbnail_id")
-	private int thumbnail_id;
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "thumbnail_id", referencedColumnName = "id")
+	private PictureFile thumbnail;
 
 	@Column(name = "description")
 	private String description;
@@ -59,8 +60,6 @@ public class Album {
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "user_id", referencedColumnName = "user_id")
 	private User user_id;
-
-	private PictureFile thumbnail;
 
 	@Override
 	public String toString() {

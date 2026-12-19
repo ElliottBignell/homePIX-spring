@@ -2,28 +2,25 @@ package org.springframework.samples.homepix.portfolio.folder;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.samples.homepix.CredentialsRunner;
 import org.springframework.samples.homepix.portfolio.collection.PictureFile;
 import org.springframework.samples.homepix.portfolio.collection.PictureFileRepository;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.AwsCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
 
-import java.net.URI;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Service
 @Getter
+@Slf4j
 public class FolderService {
 
 	private final PictureFileRepository pictureFileRepository;
@@ -153,6 +150,33 @@ public class FolderService {
 		// This will clear the "folders" cache.
 		// Optionally re-fetch or do nothing here;
 		// next call to getSortedFolders() will reload.
+	}
+
+	public InputStream downloadFileStream(String objectKey) throws IOException {
+
+		GetObjectRequest objectRequest = GetObjectRequest.builder()
+			.bucket(bucketName)
+			.key(objectKey)
+			.build();
+
+		// This returns a streaming response - doesn't load into memory!
+		return getS3Client().getObject(objectRequest);
+	}
+
+	public boolean objectExists(String key) {
+		try {
+			HeadObjectRequest headRequest = HeadObjectRequest.builder()
+				.bucket(bucketName)
+				.key(key)
+				.build();
+			getS3Client().headObject(headRequest);
+			return true;
+		} catch (NoSuchKeyException e) {
+			return false;
+		} catch (Exception e) {
+			log.warn("Error checking existence of " + key, e);
+			return false;
+		}
 	}
 }
 

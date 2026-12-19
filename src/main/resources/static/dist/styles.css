@@ -8439,18 +8439,23 @@ tt_icon_anchor {
   margin-bottom: 0.5em;
 }
 
+.keywordbtn{
+    font-family: 'Russo One', sans-serif;
+    font-size:1.4em;
+    margin-bottom: 0.5em;
+    padding:3px;
+    margin:-2px;
+}
+
 .keywordfont{
-  font-family: 'Russo One', sans-serif;
-  font-size:1.4em;
-  margin-bottom: 0.5em;
-  padding:3px;
-  margin:-2px;
-  width: 100%;
-  box-sizing: border-box;
-  resize: none;          /* optional: prevents manual resize */
-  overflow: hidden;      /* hide scrollbars */
-  height: auto;
-  min-height: 1.5em;     /* avoid collapsing to nothing if empty */
+    font-family: 'Russo One', sans-serif;
+    font-size:1.4em;
+    width: 100%;
+    box-sizing: border-box;
+    resize: none;          /* optional: prevents manual resize */
+    overflow: hidden;      /* hide scrollbars */
+    height: auto;
+    min-height: 1.5em;     /* avoid collapsing to nothing if empty */
 }
 
 .large-buttonfont{

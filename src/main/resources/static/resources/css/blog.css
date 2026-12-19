@@ -32,12 +32,17 @@
   margin-bottom: 0.5em;
 }
 
+.keywordbtn{
+    font-family: 'Russo One', sans-serif;
+    font-size:1.4em;
+    margin-bottom: 0.5em;
+    padding:3px;
+    margin:-2px;
+}
+
 .keywordfont{
   font-family: 'Russo One', sans-serif;
   font-size:1.4em;
-  margin-bottom: 0.5em;
-  padding:3px;
-  margin:-2px;
   width: 100%;
   box-sizing: border-box;
   resize: none;          /* optional: prevents manual resize */

@@ -73,18 +73,27 @@
     <meta name="twitter:creator" content="@ElliottCBi"/>
     <meta name="twitter:title" content="${aggregateTitle}"/>
     <meta name="twitter:description" content="Taken  on  in "/>
-    <meta name="twitter:image" th:content="@{https://www.homepix.ch__${picture?.largeFilename}__}"/>
+    <meta property="twitter:image"
+          th:if="${picture != null or (collection != null and collection.content != null and !collection.content.isEmpty())}"
+          th:with="ogPicture=${picture != null ? picture : (collection != null and collection.content != null and !collection.content.isEmpty() ? collection.content[0] : null)}"
+          th:content="@{https://www.homepix.ch__${ogPicture.mediumFilename}__}"/>
 
     <meta property="og:title" th:content="${aggregateTitle}"/>
     <meta property="og:description" th:content="${aggregateTitle} + '...' + ${description}"/>
     <meta property="og:url" th:content="@{https://www.homepix.ch__${currentUrl}__}"/>
-    <meta property="og:image" th:content="@{https://www.homepix.ch__${picture?.largeFilename}__}"/>
-    <meta property="og:image-alt" th:content="|${picture?.title}|"/>
+    <meta property="og:image"
+          th:if="${picture != null or (collection != null and collection.content != null and !collection.content.isEmpty())}"
+          th:with="ogPicture=${picture != null ? picture : (collection != null and collection.content != null and !collection.content.isEmpty() ? collection.content[0] : null)}"
+          th:content="@{https://www.homepix.ch__${ogPicture.mediumFilename}__}"/>
+    <meta property="og:image-alt"
+          th:if="${picture != null or (collection != null and collection.content != null and !collection.content.isEmpty())}"
+          th:with="ogPicture=${picture != null ? picture : (collection != null and collection.content != null and !collection.content.isEmpty() ? collection.content[0] : null)}"
+          th:content="|${ogPicture?.title}|"/>
     <meta property="og:type" content="website"/>
 
     <meta property="article:publisher" content="https://www.homepix.ch/"/>
-    <meta th:name="_csrf" th:content="${_csrf.token}"/>
-    <meta th:name="_csrf_header" th:content="${_csrf.headerName}"/>
+    <meta name="_csrf" th:content="${_csrf?.token}"/>
+    <meta name="_csrf_header" th:content="${_csrf?.headerName}"/>
 
     <style>/* cyrillic-ext */ </style>
 
@@ -240,13 +249,6 @@
                   <tr>
                     <td th:if="${#authorization.expression('isAuthenticated()')}" style="vertical-align:top;">
                       <strong th:each="album : ${ownAlbums}">
-                        <a th:href="@{/albums/__${album.id}__}" class="bigmenu" th:text="${album.name}"><br>
-                          Albums
-                        </a>
-                      </strong>
-                    </td>
-                    <td style="vertical-align:top;">
-                      <strong th:each="album : ${albums}">
                         <a th:href="@{/albums/__${album.id}__}" class="bigmenu" th:text="${album.name}"><br>
                           Albums
                         </a>
