@@ -17,6 +17,7 @@ package org.springframework.samples.homepix.portfolio.folder;
 
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.samples.homepix.portfolio.controllers.PaginationController;
 import org.springframework.samples.homepix.portfolio.album.Album;
 import org.springframework.samples.homepix.portfolio.album.AlbumRepository;
@@ -250,7 +251,7 @@ public class FolderController extends PaginationController {
 			mav.addObject(pictureFiles);
 			model.put("link_params", "");
 
-			model.put("collection", pictureFiles);
+			model.put("collection", new PageImpl<>(pictureFiles));
 			model.put("baseLink", "/folders/" + name);
 
 			Iterable<Album> albums = this.albums.findAll();
@@ -282,7 +283,7 @@ public class FolderController extends PaginationController {
 			mav.addObject(pictureFiles);
 			model.put("link_params", "");
 
-			model.put("collection", pictureFiles);
+			model.put("collection", new PageImpl<>(pictureFiles));
 			model.put("baseLink", "/folders/" + name);
 
 			return "picture/pictureFile.html";

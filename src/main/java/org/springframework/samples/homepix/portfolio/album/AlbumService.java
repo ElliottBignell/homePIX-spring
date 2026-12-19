@@ -133,6 +133,11 @@ public class AlbumService {
 			.toList();
 	}
 
+	@Cacheable("findAllAlbums")
+	public Iterable<Album> findAllAlbums() {
+		return albumRepository.findAll();
+	}
+
 	@Cacheable("slidesThumbnails")
 	public Map<Integer, PictureFile> slidesThumbnailMap() {
 

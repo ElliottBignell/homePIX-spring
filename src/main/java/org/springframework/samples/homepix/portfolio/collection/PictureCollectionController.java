@@ -28,10 +28,7 @@ import org.springframework.samples.homepix.portfolio.album.*;
 import org.springframework.samples.homepix.portfolio.folder.Folder;
 import org.springframework.samples.homepix.portfolio.folder.FolderRepository;
 import org.springframework.samples.homepix.portfolio.folder.FolderService;
-import org.springframework.samples.homepix.portfolio.keywords.Keyword;
-import org.springframework.samples.homepix.portfolio.keywords.KeywordRelationships;
-import org.springframework.samples.homepix.portfolio.keywords.KeywordRelationshipsRepository;
-import org.springframework.samples.homepix.portfolio.keywords.KeywordRepository;
+import org.springframework.samples.homepix.portfolio.keywords.*;
 import org.springframework.samples.homepix.portfolio.locations.Location;
 import org.springframework.samples.homepix.portfolio.locations.LocationRelationship;
 import org.springframework.samples.homepix.portfolio.locations.LocationService;
@@ -82,6 +79,9 @@ class PictureCollectionController extends PaginationController {
 
 	@Autowired
 	LocationService locationService;
+
+	@Autowired
+	KeywordRelationshipsService keywordRelationshipsService;
 
 	public PictureCollectionController(PictureCollectionRepository pictures,
 									   AlbumRepository albums,
@@ -224,8 +224,6 @@ class PictureCollectionController extends PaginationController {
 			LocalDate endDate = dates.getSecond();
 			LocalDateTime endOfDay = endDate.atTime(LocalTime.MAX);
 
-			ModelAndView mav = new ModelAndView("albums/albumDetails");
-			mav.addObject(this.pictures.findAll());
 			model.put("link_params", "");
 
 			String searchText = requestDTO.getSearch();
@@ -240,13 +238,14 @@ class PictureCollectionController extends PaginationController {
 
 			addParams(pictureID, "", files.toList(), model, true);
 
-			List<Keyword> keywords = this.keywordRelationships.findByPictureId(pictureID).stream()
+			Collection<KeywordRelationships> words = this.keywordRelationships.findByPictureId(pictureID);
+			List<Keyword> keywords = words.stream()
 				.map(KeywordRelationships::getKeyword)
 				.collect(Collectors.toList());
 
-			model.put("collection", pictureFiles);
+			model.put("collection", files);
 			model.put("baseLink", "/collection/" + -1);
-			model.put("keywords", this.keywordRelationships.findByPictureId(pictureID).stream()
+			model.put("keywords", words.stream()
 				.map(relationship -> relationship.getKeyword().getWord())
 				.distinct()
 				.sorted()
@@ -272,11 +271,9 @@ class PictureCollectionController extends PaginationController {
 				model.put("picture", picture.get());
 			}
 
-			List<String> tags = this.keywordRelationships.findByNameContainingOrderByUsageDesc().stream()
-				.map(obj -> (String)obj[1])
-				.collect(Collectors.toList());
-			List<Album> albums = StreamSupport.stream(this.albums.findAll().spliterator(), false)
-				.collect(Collectors.toList());
+			List<String> tags = keywordRelationshipsService.cachedByUsage();
+			List<Album> albums = StreamSupport.stream(this.albumService.findAllAlbums().spliterator(), false)
+				.toList();
 			List<Folder> folders = new ArrayList<>(folderService.getSortedFolders());
 
 			model.put("tags", tags);

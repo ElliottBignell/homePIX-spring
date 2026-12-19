@@ -65,6 +65,7 @@ public abstract class PaginationController implements AutoCloseable {
 
 	protected Calendar calendar = null;
 
+	@Autowired
 	protected final AlbumRepository albums;
 
 	@Autowired

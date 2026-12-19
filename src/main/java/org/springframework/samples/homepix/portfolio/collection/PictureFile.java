@@ -199,28 +199,11 @@ public class PictureFile extends BaseEntity {
 	}
 
 	public String getMediumFilename() {
-		return getSizedFilename(200, false);
-	}
-
-	public String getMediumFilename200() {
-		return getSizedFilename(200, true);
-	}
-
-	public String getMediumFilename400() {
-		return getSizedFilename(400, true);
-	}
-
-	public String getMediumFilename800() {
-		return getSizedFilename(800, true);
-	}
-
-	public String getMediumFilename1600() {
-		return getSizedFilename(1600, true);
-	}
-
-	public String getSizedFilename(int size, boolean portrait) {
 
 		try {
+
+			int size = 200;
+			boolean portrait = false;
 
 			String[] parts = this.filename.replace(".jpg", ".webp").split("/");
 			String filename = parts[parts.length - 1];

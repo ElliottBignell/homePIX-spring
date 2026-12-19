@@ -7,7 +7,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class KeywordRelationshipsService {
@@ -26,5 +28,12 @@ public class KeywordRelationshipsService {
 		// This will clear the "folders" cache.
 		// Optionally re-fetch or do nothing here;
 		// next call to getSortedFolders() will reload.
+	}
+
+	@Cacheable(value = "cachedByUsage")
+	public List<String> cachedByUsage() {
+		return this.keywordRelationships.findByNameContainingOrderByUsageDesc().stream()
+			.map(obj -> (String)obj[1])
+			.collect(Collectors.toList());
 	}
 }
