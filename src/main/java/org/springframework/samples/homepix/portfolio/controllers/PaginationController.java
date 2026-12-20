@@ -458,11 +458,11 @@ public abstract class PaginationController implements AutoCloseable {
 		fromDate = dateParsingService.cleanDateString(fromDate);
 		toDate = dateParsingService.cleanDateString(toDate);
 
-		if (fromDate.equals("null") || fromDate.equals("")) {
+		if (fromDate == null || fromDate.equals("null") || fromDate.equals("")) {
 			fromDate = "1970-01-01";
 		}
 
-		if (toDate.equals("null") || toDate.equals("")) {
+		if (toDate == null || toDate.equals("null") || toDate.equals("")) {
 
 			Supplier<String> supplier = () -> {
 				DateTimeFormatter dtf = DateTimeFormatter.ofPattern(format);

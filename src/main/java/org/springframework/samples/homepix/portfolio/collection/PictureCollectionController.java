@@ -63,7 +63,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * @author Elliott Bignell
  */
 @Controller
-class PictureCollectionController extends PaginationController {
+public class PictureCollectionController extends PaginationController {
 
 	private static final String VIEWS_OWNER_CREATE_OR_UPDATE_FORM = "collection/createOrUpdateOwnerForm";
 
