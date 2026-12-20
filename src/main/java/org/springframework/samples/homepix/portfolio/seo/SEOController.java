@@ -153,7 +153,7 @@ public class SEOController extends PaginationController {
 		Iterable<PictureFile> pictures = this.pictureFiles.findAll();
 
 		return ResponseEntity.ok(StreamSupport.stream(pictures.spliterator(), false)
-            .map(picture -> picture.getFolder().getName() + "/" +  picture.getFilename())
+            .map(picture -> picture.getFolderName() + "/" +  picture.getFilename())
 			.collect(Collectors.joining("\n"))
 		);
 	}

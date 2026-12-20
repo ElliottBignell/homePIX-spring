@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
@@ -82,6 +83,7 @@ public interface PictureFileRepository extends CrudRepository<PictureFile, Integ
 	@Transactional(readOnly = true)
 	List<PictureFile> findByFolderNameIn(@Param("filenames") Collection<String> filename);
 
+	@EntityGraph(attributePaths = {"folder"})
 	List<PictureFile> findAllById(Iterable<Integer> ids);
 
 	@Query(value = "SELECT pf.* FROM picture_file pf " +
@@ -621,5 +623,7 @@ public interface PictureFileRepository extends CrudRepository<PictureFile, Integ
 			));
 	}
 
-	List<PictureFile> findAll(Specification<PictureFile> spec, Sort sort);
+	@EntityGraph(attributePaths = {"folder"})
+	@Query("select p from PictureFile p")
+	Page<PictureFile> findAll(Pageable pageable);
 }

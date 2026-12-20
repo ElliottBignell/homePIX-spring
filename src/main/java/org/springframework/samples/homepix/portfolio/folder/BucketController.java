@@ -1879,14 +1879,14 @@ public class BucketController extends PaginationController {
 				Folder fromFolder = null;
 				Folder toFolder = null;
 
-				if (picture.getFolder().getName().equals(leftFolder.getName())) {
+				if (picture.getFolderName().equals(leftFolder.getName())) {
 
 					from = request.getSourceTag();
 					to = request.getDestinationTag();
 					fromFolder = leftFolder;
 					toFolder = rightFolder;
 				}
-				else if (picture.getFolder().getName().equals(rightFolder.getName())) {
+				else if (picture.getFolderName().equals(rightFolder.getName())) {
 
 					from = request.getDestinationTag();
 					to = request.getSourceTag();

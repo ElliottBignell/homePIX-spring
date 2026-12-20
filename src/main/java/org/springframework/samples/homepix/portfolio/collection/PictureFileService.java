@@ -1,15 +1,9 @@
 package org.springframework.samples.homepix.portfolio.collection;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.catalina.connector.ClientAbortException;
-import org.apache.coyote.CloseNowException;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.samples.homepix.CollectionRequestDTO;
 import org.springframework.samples.homepix.portfolio.controllers.PaginationController;
 import org.springframework.samples.homepix.portfolio.folder.Folder;
@@ -17,12 +11,6 @@ import org.springframework.samples.homepix.portfolio.folder.FolderRepository;
 import org.springframework.samples.homepix.portfolio.folder.FolderService;
 import org.springframework.samples.homepix.portfolio.maps.MapUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.samples.homepix.portfolio.filtering.DateRangeSpecification;
-import org.springframework.samples.homepix.portfolio.filtering.PictureFileSpecification;
-import org.springframework.samples.homepix.portfolio.filtering.SearchTextSpecification;
-import org.springframework.samples.homepix.portfolio.filtering.SortDirection;
-import org.springframework.data.domain.Sort;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -38,15 +26,16 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 import org.springframework.samples.homepix.portfolio.keywords.KeywordRelationshipsRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.PathVariable;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
@@ -55,6 +44,7 @@ import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
+import org.springframework.transaction.annotation.Transactional;
 
 // Service Layer
 @Slf4j
@@ -169,24 +159,6 @@ public class PictureFileService {
 			return new SearchQuery(SearchMode.EXACT_TITLE, m.group(1));
 		}
 		return new SearchQuery(SearchMode.PLAIN, text);
-	}
-
-	public List<PictureFile> getPhotos(Date startDate, Date endDate, String searchText, SortDirection sortDirection) {
-
-		// Create specifications based on input parameters
-		PictureFileSpecification dateRangeSpec = new DateRangeSpecification(startDate, endDate);
-		PictureFileSpecification searchTextSpec = new SearchTextSpecification(searchText);
-
-		// Create a composite specification
-		Specification<PictureFile> compositeSpec = Specification.where(dateRangeSpec).and(searchTextSpec);
-
-		// Create a sort strategy based on input parameter
-		Sort sort = Sort.by(sortDirection == SortDirection.ASC ? Sort.Order.asc("fieldName") : Sort.Order.desc("fieldName"));
-
-		// Apply specifications and sorting strategy to retrieve data
-		List<PictureFile> result = pictureFileRepository.findAll(compositeSpec, sort);
-
-		return result;
 	}
 
 	public List<double[]> getNearbyPositions(double refLatitude, double refLongitude, int radius) {
@@ -449,6 +421,7 @@ public class PictureFileService {
 			+ "+ #pageable.pageNumber + '|' + #pageable.pageSize + '|' "
 			+ "+ #pageable.sort.toString()"
 	)
+	@Transactional(readOnly = true)
 	public Page<PictureFile> getComplexSearchPage(String searchText,
 												  LocalDate first,
 												  LocalDateTime last,
@@ -458,11 +431,28 @@ public class PictureFileService {
 	) {
 		SearchQuery query = parse(searchText);
 
-		return query.mode().execute(
+		Page<PictureFile> page = query.mode().execute(
 			pictureFileRepository,
 			query.term(),
 			first, last, isAdmin, userRoles, pageable
 		);
+		loadFoldersFor(page.getContent());
+		return page;
+	}
+
+	private void loadFoldersFor(List<PictureFile> pictures) {
+
+		Set<Integer> folderIds = pictures.stream()
+			.map(p -> p.getFolder().getId())  // need folderId on PictureFile, or use p.getFolder().getId() — but folder may be null in native query result
+			.filter(Objects::nonNull)
+			.collect(Collectors.toSet());
+		if (folderIds.isEmpty()) return;
+		Map<Integer, Folder> folders = StreamSupport
+			.stream(folderRepository.findAllById(folderIds).spliterator(), false)
+			.collect(Collectors.toMap(Folder::getId, Function.identity()));
+		for (PictureFile p : pictures) {
+			if (p.getFolder().getId() != null) p.setFolder(folders.get(p.getFolder().getId()));
+		}
 	}
 
 	public void applyArguments(Map<String, Object> model, CollectionRequestDTO requestDTO)
@@ -724,22 +714,22 @@ public class PictureFileService {
 		// or whatever you already use when calling getExifEntries(...)
 	}
 
-	@Cacheable(value = "getCompressedImage1600pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
+	//@Cacheable(value = "getCompressedImage1600pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
 	public byte[] getCompressed1600pxBytes(String directory, String file) throws IOException, InterruptedException {
 		return getSmallCompressedFileFromBucket(directory, file, 1600);
 	}
 
-	@Cacheable(value = "getCompressedImage1600pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
+	//@Cacheable(value = "getCompressedImage800pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
 	public byte[] getCompressed800pxBytes(String directory, String file) throws IOException, InterruptedException {
 		return getSmallCompressedFileFromBucket(directory, file, 800);
 	}
 
-	@Cacheable(value = "getCompressedImage400pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
+	//@Cacheable(value = "getCompressedImage400pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
 	public byte[] getCompressed400pxBytes(String directory, String file) throws IOException, InterruptedException {
 		return getSmallCompressedFileFromBucket(directory, file, 400);
 	}
 
-	@Cacheable(value = "getCompressedImage200pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
+	//@Cacheable(value = "getCompressedImage200pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
 	public byte[] getCompressed200pxBytes(String directory, String file) throws IOException, InterruptedException {
 		return getSmallCompressedFileFromBucket(directory, file, 200);
 	}

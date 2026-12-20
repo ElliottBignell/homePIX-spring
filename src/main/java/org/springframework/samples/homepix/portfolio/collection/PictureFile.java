@@ -199,11 +199,28 @@ public class PictureFile extends BaseEntity {
 	}
 
 	public String getMediumFilename() {
+		return getSizedFilename(200, false);
+	}
+
+	public String getMediumFilename200() {
+		return getSizedFilename(200, true);
+	}
+
+	public String getMediumFilename400() {
+		return getSizedFilename(400, true);
+	}
+
+	public String getMediumFilename800() {
+		return getSizedFilename(800, true);
+	}
+
+	public String getMediumFilename1600() {
+		return getSizedFilename(1600, true);
+	}
+
+	public String getSizedFilename(int size, boolean portrait) {
 
 		try {
-
-			int size = 200;
-			boolean portrait = false;
 
 			String[] parts = this.filename.replace(".jpg", ".webp").split("/");
 			String filename = parts[parts.length - 1];
@@ -228,7 +245,7 @@ public class PictureFile extends BaseEntity {
 
 					if (slashIndex > 1) {
 
-						String folderName = this.filename.substring(1, slashIndex);
+						String folderName = (this.folder != null) ? this.folder.getName() : this.filename.substring(1, this.filename.indexOf('/', 1));
 
 						return "/web-images/" + folderName + "/" + String.valueOf(size) + pixels + "/" + filename;
 					}
@@ -245,28 +262,45 @@ public class PictureFile extends BaseEntity {
 	public String getLargeFilename() {
 
 		try {
-
 			String[] parts = this.filename.split("/");
 			String filename = parts[parts.length - 1];
-			String[] bodyAndExtension = filename.split("[\\.]");
-
-			//filename = bodyAndExtension[0] + "." + bodyAndExtension[1];
-
-			String result = "/web-images/" + this.folder.getName() + "/1600px/" + filename;
-			return result.replace(".jpg", "_1600px_y.webp");
-		}
-		catch (Exception e) {
+			String folderName = (this.folder != null) ? this.folder.getName() : this.filename.substring(1, this.filename.indexOf('/', 1));
+			return ("/web-images/" + folderName + "/1600px/" + filename).replace(".jpg", "_1600px_y.webp");
+		} catch (Exception e) {
 			logger.log(Level.SEVERE, "An error occurred: " + e.getMessage(), e);
 			return this.filename;
 		}
 	}
 
 	public String getDisplayFilename() {
-		return this.folder.getName() + "/" + filename;
+
+		try {
+			return (this.folder != null) ? this.folder.getName() + "/" + filename : this.filename.substring(1, this.filename.indexOf('/', 1));
+		}
+		catch (Exception e) {
+			logger.log(Level.SEVERE, "An error occurred: " + e.getMessage(), e);
+		}
+
+		return "";
 	}
 
 	public String getFolderName() {
-		return this.folder.getName();
+		return resolveFolderName();
+	}
+
+	private String resolveFolderName() {
+		try {
+			if (this.folder != null && org.hibernate.Hibernate.isInitialized(this.folder)) {
+				return this.folder.getName();
+			}
+		} catch (Exception ignored) {
+			// fall through to filename parsing
+		}
+		int slashIndex = this.filename.indexOf('/', 1);
+		if (slashIndex > 1) {
+			return this.filename.substring(1, slashIndex);
+		}
+		return "";
 	}
 
 	public Integer getDisplayWidth() {

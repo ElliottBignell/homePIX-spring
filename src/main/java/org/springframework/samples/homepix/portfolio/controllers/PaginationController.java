@@ -1128,11 +1128,6 @@ public abstract class PaginationController implements AutoCloseable {
 				return true;
 			}
 
-			titleMatcher = pattern.matcher(item.getFolder().getDisplayName());
-			if (titleMatcher.find()) {
-				return true;
-			}
-
 			// Check if any associated keyword matches
 			Set<String> keywords = keywordMap.getOrDefault(item.getId(), Collections.emptySet());
 			return keywords.stream().anyMatch(word -> pattern.matcher(word).find());
