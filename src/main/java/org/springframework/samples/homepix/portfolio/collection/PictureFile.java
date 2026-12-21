@@ -265,7 +265,8 @@ public class PictureFile extends BaseEntity {
 			String[] parts = this.filename.split("/");
 			String filename = parts[parts.length - 1];
 			String folderName = (this.folder != null) ? this.folder.getName() : this.filename.substring(1, this.filename.indexOf('/', 1));
-			return ("/web-images/" + folderName + "/1600px/" + filename).replace(".jpg", "_1600px_y.webp");
+			//return ("/web-images/" + folderName + "/1600px/" + filename).replace(".jpg", "_1600px_y.webp");
+			return ("/web-images/" + folderName + "/" + filename).replace(".jpg", ".webp");
 		} catch (Exception e) {
 			logger.log(Level.SEVERE, "An error occurred: " + e.getMessage(), e);
 			return this.filename;

@@ -1290,7 +1290,7 @@ public class BucketController extends PaginationController {
 			throw new RuntimeException("Can't watermark because originalImage is null");
 		}
 
-		String watermarkText = "Copyright ©Elliott Bignell 2025";
+		String watermarkText = "Copyright ©Elliott Bignell 2026";
 		float targetWidthRatio = 0.5f; // Target width ratio of the image width
 		int imageWidth = originalImage.getWidth();
 
@@ -1727,7 +1727,7 @@ public class BucketController extends PaginationController {
 			// Create a graphics instance to calculate text width
 			Graphics2D g2d = originalImage.createGraphics();
 
-			String watermarkText = "Copyright ©Elliott Bignell 2023";
+			String watermarkText = "Copyright ©Elliott Bignell 2026";
 			float targetWidthRatio = 0.5f; // Target width ratio of the image width
 			int imageWidth = originalImage.getWidth();
 

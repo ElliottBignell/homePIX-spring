@@ -75,9 +75,9 @@
                                    + ${thumbnails[album.thumbnail.id].height})
                                 : '3 / 2')
                            + ');'"
-                       class="lazyloaded variable_aspect responsive-image-mobile"
+                       class="lazyload variable_aspect responsive-image-mobile"
                        th:src="${album.thumbnail?.mediumFilename}"
-                       th:data-src="${album.thumbnail?.mediumFilename}"
+                       th:data-src="${album.thumbnail?.mediumFilename1600}"
                        th:alt="@{Contains __${album.count}__ shots}"
                   />
                 </span>
