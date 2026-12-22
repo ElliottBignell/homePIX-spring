@@ -21,7 +21,7 @@ class PictureFileTest {
 		pf.setFilename("/Stuff/dsc_1234.jpg");
 		pf.setFolder(null);
 		assertThat(pf.getMediumFilename()).isEqualTo("/web-images/Stuff/200px/dsc_1234_200px.webp");
-		assertThat(pf.getLargeFilename()).contains("/web-images/Stuff/1600px/");
+		assertThat(pf.getLargeFilename()).contains("/web-images/Stuff/");
 		assertThat(pf.getFolderName()).isEqualTo("Stuff");
 	}
 

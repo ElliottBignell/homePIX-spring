@@ -76,8 +76,8 @@
                                 : '3 / 2')
                            + ');'"
                        class="lazyload variable_aspect responsive-image-mobile"
-                       th:src="${album.thumbnail?.mediumFilename}"
-                       th:data-src="${album.thumbnail?.mediumFilename1600}"
+                       th:src="${album.thumbnail?.cachedMediumFilename}"
+                       th:data-src="${album.thumbnail?.cachedMediumFilename1600}"
                        th:alt="@{Contains __${album.count}__ shots}"
                   />
                 </span>

@@ -58,8 +58,8 @@
               <img th:id="@{'picture-' + ${folder.id}}"
                    th:style="'--aspect-ratio: ' + (${thumbnails[folder.thumbnailId]?.width ?: 3} / ${thumbnails[folder.thumbnailId]?.height ?: 2}) + ';'"
                    class="gallery_picture lazyload variable_aspect responsive-image-mobile"
-                   th:src="${thumbnails[folder.thumbnailId]?.mediumFilename}"
-                   th:data-src="${thumbnails[folder.thumbnailId]?.mediumFilename1600}"
+                   th:src="${thumbnails[folder.thumbnailId]?.cachedMediumFilename}"
+                   th:data-src="${thumbnails[folder.thumbnailId]?.cachedMediumFilename1600}"
                    th:alt="@{'Contains ' + ${folder.picture_count} + ' shots'}"
               />
             </span>

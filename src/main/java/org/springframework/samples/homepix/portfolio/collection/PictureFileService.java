@@ -714,22 +714,38 @@ public class PictureFileService {
 		// or whatever you already use when calling getExifEntries(...)
 	}
 
-	//@Cacheable(value = "getCompressedImage1600pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
+	@Cacheable(value = "getCompressedImage1600pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
+	public byte[] getCachedCompressed1600pxBytes(String directory, String file) throws IOException, InterruptedException {
+		return getSmallCompressedFileFromBucket(directory, file, 1600);
+	}
+
+	@Cacheable(value = "getCompressedImage800pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
+	public byte[] getCachedCompressed800pxBytes(String directory, String file) throws IOException, InterruptedException {
+		return getSmallCompressedFileFromBucket(directory, file, 800);
+	}
+
+	@Cacheable(value = "getCompressedImage400pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
+	public byte[] getCachedCompressed400pxBytes(String directory, String file) throws IOException, InterruptedException {
+		return getSmallCompressedFileFromBucket(directory, file, 400);
+	}
+
+	@Cacheable(value = "getCompressedImage200pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
+	public byte[] getCachedCompressed200pxBytes(String directory, String file) throws IOException, InterruptedException {
+		return getSmallCompressedFileFromBucket(directory, file, 200);
+	}
+
 	public byte[] getCompressed1600pxBytes(String directory, String file) throws IOException, InterruptedException {
 		return getSmallCompressedFileFromBucket(directory, file, 1600);
 	}
 
-	//@Cacheable(value = "getCompressedImage800pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
 	public byte[] getCompressed800pxBytes(String directory, String file) throws IOException, InterruptedException {
 		return getSmallCompressedFileFromBucket(directory, file, 800);
 	}
 
-	//@Cacheable(value = "getCompressedImage400pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
 	public byte[] getCompressed400pxBytes(String directory, String file) throws IOException, InterruptedException {
 		return getSmallCompressedFileFromBucket(directory, file, 400);
 	}
 
-	//@Cacheable(value = "getCompressedImage200pxAsBytes", key = "#directory + '/' + #file", unless = "#result == null")
 	public byte[] getCompressed200pxBytes(String directory, String file) throws IOException, InterruptedException {
 		return getSmallCompressedFileFromBucket(directory, file, 200);
 	}

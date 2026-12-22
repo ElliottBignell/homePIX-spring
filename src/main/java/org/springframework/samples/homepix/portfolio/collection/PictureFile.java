@@ -202,6 +202,11 @@ public class PictureFile extends BaseEntity {
 		return getSizedFilename(200, false);
 	}
 
+	public String getCachedMediumFilename() {
+		logger.info( getSizedFilename(200, false).replace("web-images", "cached"));
+		return getSizedFilename(200, false).replace("web-images", "cached");
+	}
+
 	public String getMediumFilename200() {
 		return getSizedFilename(200, true);
 	}
@@ -216,6 +221,10 @@ public class PictureFile extends BaseEntity {
 
 	public String getMediumFilename1600() {
 		return getSizedFilename(1600, true);
+	}
+
+	public String getCachedMediumFilename1600() {
+		return getSizedFilename(1600, false).replace("web-images", "cached");
 	}
 
 	public String getSizedFilename(int size, boolean portrait) {
@@ -267,6 +276,20 @@ public class PictureFile extends BaseEntity {
 			String folderName = (this.folder != null) ? this.folder.getName() : this.filename.substring(1, this.filename.indexOf('/', 1));
 			//return ("/web-images/" + folderName + "/1600px/" + filename).replace(".jpg", "_1600px_y.webp");
 			return ("/web-images/" + folderName + "/" + filename).replace(".jpg", ".webp");
+		} catch (Exception e) {
+			logger.log(Level.SEVERE, "An error occurred: " + e.getMessage(), e);
+			return this.filename;
+		}
+	}
+
+	public String getCachedLargeFilename() {
+
+		try {
+			String[] parts = this.filename.split("/");
+			String filename = parts[parts.length - 1];
+			String folderName = (this.folder != null) ? this.folder.getName() : this.filename.substring(1, this.filename.indexOf('/', 1));
+			//return ("/web-images/" + folderName + "/1600px/" + filename).replace(".jpg", "_1600px_y.webp");
+			return ("/cached/" + folderName + "/" + filename).replace(".jpg", ".webp");
 		} catch (Exception e) {
 			logger.log(Level.SEVERE, "An error occurred: " + e.getMessage(), e);
 			return this.filename;

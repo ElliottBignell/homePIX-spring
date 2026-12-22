@@ -886,6 +886,7 @@ public class BucketController extends PaginationController {
 	private void getImageFileFromBucket(@PathVariable("directory") String directory,
 										@PathVariable("file") String file,
 										Integer resolution,
+										boolean cached,
 										HttpServletResponse response,
 										HttpServletRequest request) {
 
@@ -894,16 +895,16 @@ public class BucketController extends PaginationController {
 
 			switch (resolution) {
 				case 200:
-					bytes = imageService.getCompressed200pxBytes(directory, file);
+					bytes = cached ? imageService.getCachedCompressed200pxBytes(directory, file) : imageService.getCompressed200pxBytes(directory, file);
 					break;
 				case 400:
-					bytes = imageService.getCompressed400pxBytes(directory, file);
+					bytes = cached ? imageService.getCachedCompressed400pxBytes(directory, file) : imageService.getCompressed400pxBytes(directory, file);
 					break;
 				case 800:
-					bytes = imageService.getCompressed800pxBytes(directory, file);
+					bytes = cached ? imageService.getCachedCompressed800pxBytes(directory, file) : imageService.getCompressed800pxBytes(directory, file);
 					break;
 				case 1600:
-					bytes = imageService.getCompressed1600pxBytes(directory, file);
+					bytes = cached ? imageService.getCachedCompressed1600pxBytes(directory, file) : imageService.getCompressed1600pxBytes(directory, file);
 					break;
 			}
 			if (bytes == null) {
@@ -926,30 +927,43 @@ public class BucketController extends PaginationController {
 	}
 
 	@GetMapping(value = "/web-images/{directory}/200px/{file}_200px.webp")
-	@Cacheable("getCompressedImageAsBytes")
 	public void getSmallFile200pxFromBucket(@PathVariable("directory") String directory,
+											@PathVariable("file") String file,
+											HttpServletResponse response,
+											HttpServletRequest request) {
+		getImageFileFromBucket(directory, file, 200, false, response, request);
+	}
+
+	@GetMapping(value = "/cached/{directory}/200px/{file}_200px.webp")
+	public void getCachedSmallFile200pxFromBucket(@PathVariable("directory") String directory,
 	                                                                         @PathVariable("file") String file,
 	                                                                         HttpServletResponse response,
 	                                                                         HttpServletRequest request) {
-		getImageFileFromBucket(directory, file, 200, response, request);
+		getImageFileFromBucket(directory, file, 200, true, response, request);
 	}
 
 	@GetMapping(value = "/web-images/{directory}/400px/{file}_400px_y.webp")
-	@Cacheable("getCompressedImage400pxAsBytes")
 	public void getSmallFile400pxFromBucket(@PathVariable("directory") String directory,
 	                                                                         @PathVariable("file") String file,
 	                                                                         HttpServletResponse response,
 	                                                                         HttpServletRequest request) {
-		getImageFileFromBucket(directory, file, 400, response, request);
+		getImageFileFromBucket(directory, file, 400, false, response, request);
 	}
 
 	@GetMapping(value = "/web-images/{directory}/800px/{file}_800px_y.webp")
-	@Cacheable("getCompressedImage800pxAsBytes")
 	public void getSmallFile800pxFromBucket(@PathVariable("directory") String directory,
 	                                                                         @PathVariable("file") String file,
 	                                                                         HttpServletResponse response,
 	                                                                         HttpServletRequest request) {
-		getImageFileFromBucket(directory, file, 800, response, request);
+		getImageFileFromBucket(directory, file, 800, false, response, request);
+	}
+
+	@GetMapping(value = "/cached/{directory}/{file}.webp")
+	public void serveCachedImage1600(@PathVariable("directory") String directory,
+									 @PathVariable("file") String file,
+									 HttpServletResponse response,
+									 HttpServletRequest request) {
+		getImageFileFromBucket(directory, file, 1600, true, response, request);
 	}
 
 	@GetMapping(value = "/web-images/{directory}/1600px/{file}_1600px_y.webp")
@@ -957,7 +971,15 @@ public class BucketController extends PaginationController {
 							   @PathVariable("file") String file,
 							   HttpServletResponse response,
 							   HttpServletRequest request) {
-		getImageFileFromBucket(directory, file, 1600, response, request);
+		getImageFileFromBucket(directory, file, 1600, false, response, request);
+	}
+
+	@GetMapping(value = "/cached/{directory}/1600px/{file}_1600px.webp")
+	public void serveCachedImage1600px(@PathVariable("directory") String directory,
+									 @PathVariable("file") String file,
+									 HttpServletResponse response,
+									 HttpServletRequest request) {
+		getImageFileFromBucket(directory, file, 1600, true, response, request);
 	}
 
 	@CacheEvict(value = { "getCompressedImageAsBytes" }, allEntries = true)

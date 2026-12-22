@@ -84,8 +84,8 @@
                <div class="carousel-item homepix-main-picture">
                  <img th:id="@{picture__${picture.id}__}"
                       class="lazyload imageinlist imageresponsive homepix-main-picture homepix-main-picture-hidden"
-                      th:src="${picture.mediumFilename}"
-                      th:data-src="${picture.compressedFilename}"
+                      th:src="${picture.cachedMediumFilename}"
+                      th:data-src="${picture.cachedLargeFilename}"
                       th:alt="${picture.title + (keyword_list[picture.id] != '' ? ', ' + keyword_list[picture.id] : '')}"
                  />
                  <div class="carousel-caption homepix-caption-2">

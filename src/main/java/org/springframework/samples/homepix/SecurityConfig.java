@@ -128,6 +128,7 @@ public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
 				"/collection/**",
 				"/calendar/**",
 				"/web-images/**",
+				"/cached/**",
 				"/downloads/*/*.tar.gz",
 				"/resources/**",
 				"/fonts/**",
