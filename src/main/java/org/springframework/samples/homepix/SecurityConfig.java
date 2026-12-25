@@ -157,6 +157,8 @@ public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
 				"/api/locations/**",
 				"/api/svg/wing",
 				"/api/config-check",
+				"/graphics/cfg",
+				"/api/grammar",
 				"/logs/docker/homepix",
 				"/containers/**",
 				"/actuator",

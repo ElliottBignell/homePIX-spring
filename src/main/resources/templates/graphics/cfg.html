@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+
+<html xmlns:th="https://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" th:replace="~{fragments/layout :: layout (~{::body},'albums')}">
+
+<body>
+
+<canvas id="canvas" width="80vh" height="70vh"
+        style="position: absolute; top: 10vh; left: 10vw;
+               width: 800px; height: 800px; display: block;"></canvas>
+
+<script>
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  let grammar = null;
+  var color = null;
+
+  const BASE_SCALE = 200;   // 1 CFDG unit = 200 px; tune to canvas size
+  const MAX_DEPTH = 24;
+
+  function applyModifiers(mods) {
+    if (!mods) return;
+    if (mods.x !== undefined) ctx.translate(mods.x * BASE_SCALE, 0);
+    if (mods.y !== undefined) ctx.translate(0, -mods.y * BASE_SCALE); // CFDG y is up
+    if (mods.r !== undefined) ctx.rotate(mods.r * Math.PI / 180);
+    if (mods.s !== undefined) ctx.scale(mods.s, mods.s);
+    if (mods.h !== undefined || mods.sat !== undefined || mods.b !== undefined) {
+      const h = mods.h ?? 0;
+      const sat = (mods.sat ?? 0) * 100;
+      const b = (mods.b ?? 0) * 100;
+      ctx.fillStyle = `hsl(${h}, ${sat}%, ${b}%)`;
+    }
+  }
+
+  function drawPrimitive(name) {
+    const r = 0.5 * BASE_SCALE;   // CFDG CIRCLE has radius 0.5 in unit space
+    if (name === 'CIRCLE') {
+      console.log("Circle");
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function renderShape(name, depth, color) {
+
+    if (depth > MAX_DEPTH) return;
+
+    const def = grammar.shapes[name];
+    if (!def) { drawPrimitive(name); return; }
+
+    const alts = def.alternatives;
+
+    // Choose an alternative. When deep, prefer one that doesn't self-reference
+    // (the CFDG "escape hatch" heuristic).
+    let body;
+    if (alts.length === 1) {
+      body = alts[0];
+    } else if (depth >= MAX_DEPTH - 3) {
+      const escape = alts.find(b => !b.some(r => r.shape === name));
+      body = escape ?? alts[Math.floor(Math.random() * alts.length)];
+    } else {
+      body = alts[Math.floor(Math.random() * alts.length)];
+    }
+
+    for (const ref of body) {
+      const childColor = applyColor(color, ref.modifiers);
+      ctx.save();
+      applyModifiers(ref.modifiers);       // geometry only now
+      ctx.fillStyle = `hsl(${childColor.h}, ${childColor.sat * 100}%, ${childColor.b * 100}%)`;
+      renderShape(ref.shape, depth + 1, childColor);
+      ctx.restore();
+    }
+  }
+
+  function draw() {
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'hsl(0, 0%, 0%)';
+
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+
+    ctx.save();
+    applyModifiers(grammar.startModifiers);
+    renderShape(grammar.startshape, 0, color);
+    ctx.restore();
+  }
+
+  async function loadGrammar() {
+    const res = await fetch('/resources/cfg/mandala.json');
+    if (!res.ok) throw new Error(`mandala load failed: ${res.status}`);
+    return await res.json();
+  }
+
+  (async () => {
+    try {
+      grammar = await loadGrammar();
+      color = applyColor({ h: 0, sat: 0, b: 0 }, grammar.startModifiers);
+      console.log('loaded grammar:', grammar.name, Object.keys(grammar.shapes));
+      draw();
+    } catch (e) {
+      console.error(e);
+    }
+  })();
+
+  // CFDG colour: hue in degrees (0..360), sat and brightness in 0..1.
+  // Modifiers are ADDITIVE (except hue, which wraps).
+  function applyColor(state, mods) {
+    if (!mods) return state;
+    return {
+      h: ((state.h + (mods.h ?? 0)) % 360 + 360) % 360,
+      sat: clamp01(state.sat + (mods.sat ?? 0)),
+      b:   clamp01(state.b   + (mods.b   ?? 0)),
+    };
+  }
+  function clamp01(x) { return Math.max(0, Math.min(1, x)); }
+
+
+
+
+
+
+  function chooseAlternative(def, depth, maxDepth) {
+    const alts = def.alternatives;
+    if (alts.length === 1) return alts[0];
+    // CFDG-ish heuristic: when deep, prefer alternatives that don't self-reference
+    if (depth >= maxDepth - 1) {
+      const terminating = alts.filter(body =>
+        body.every(ref => ref.shape !== currentShapeName(ref)));
+      // (simplification — see note below)
+    }
+    return alts[Math.floor(Math.random() * alts.length)];
+  }
+
+  let currentShapeName = () => '';   // set during recursion, see below
+
+  function expand(symbol, grammar, depth = 0, maxDepth = 8) {
+    const node = { symbol, children: [] };
+    const nonterminals = new Set(grammar.nonterminals);
+
+    // Terminal: nothing to expand
+    if (!nonterminals.has(symbol)) return node;
+    if (depth >= maxDepth) return node;          // safety valve for non-terminating rules
+
+    const alternatives = grammar.rules[symbol];
+    if (!alternatives || alternatives.length === 0) return node;  // no rule: treat as terminal
+
+    const rhs = alternatives[Math.floor(Math.random() * alternatives.length)];
+    node.children = rhs.map(s => expand(s, grammar, depth + 1, maxDepth));
+    return node;
+  }
+
+  // 3. Shape drawing (rotation in radians; 0 = "pointing up")
+  var centerX = canvas.width / 2;
+  var centerY = canvas.height / 2;
+
+  function drawHeart(x, y, size, rotation = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    ctx.beginPath();
+    // Heart drawn pointing "up" (tip at bottom, lobes at top)
+    ctx.moveTo(0, size * 0.3);
+    ctx.bezierCurveTo(0, 0, -size, 0, -size, size * 0.3);
+    ctx.bezierCurveTo(-size, size * 0.7, 0, size * 1.1, 0, size * 1.5);
+    ctx.bezierCurveTo(0, size * 1.1, size, size * 0.7, size, size * 0.3);
+    ctx.bezierCurveTo(size, 0, 0, 0, 0, size * 0.3);
+    ctx.fillStyle = '#e74c3c';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCircle(x, y, size) {
+    ctx.beginPath();
+    ctx.arc(x, y, size, 0, Math.PI * 2);
+    ctx.fillStyle = '#3498db';
+    ctx.fill();
+  }
+
+  function drawSquare(x, y, size, rotation = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    ctx.fillStyle = '#2ecc71';
+    ctx.fillRect(-size, -size, size * 2, size * 2);
+    ctx.restore();
+  }
+
+  // 4. Render the tree, orienting each child toward its parent
+  function renderTree(root) {
+    drawNode(root, { x: centerX, y: centerY }, null, 0, 0);
+
+    function drawNode(node, pos, parentPos, depth, baseAngle) {
+      const size = 12 + Math.random() * 8;
+
+      let rotation = 0;
+      if (parentPos) {
+        rotation = Math.atan2(parentPos.y - pos.y, parentPos.x - pos.x) - Math.PI / 2;
+      }
+
+      switch (node.symbol) {
+        case 'H': drawHeart(pos.x, pos.y, size, rotation); break;
+        case 'C': drawCircle(pos.x, pos.y, size); break;
+        case 'Q': drawSquare(pos.x, pos.y, size, rotation); break;
+      }
+
+      const n = node.children.length;
+      if (n === 0) return;
+
+      const childRadius = 40 + (depth + 1) * 18;
+
+      node.children.forEach((child, i) => {
+        // Angles anchored to the GLOBAL frame (baseAngle), evenly spaced,
+        // with jitter CENTERED on the slot instead of added to it.
+        const slot = baseAngle + (i / n) * Math.PI * 2;
+        const jitter = (Math.random() - 0.5) * 0.3;   // [-0.15, +0.15]
+        const angle = slot + jitter;
+
+        const childPos = {
+          x: pos.x + Math.cos(angle) * childRadius,
+          y: pos.y + Math.sin(angle) * childRadius
+        };
+
+        // --- debug: connector line from parent to child ---
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+        ctx.lineTo(childPos.x, childPos.y);
+        if (depth == 0) {
+          drawSquare(pos.x, pos.y, 5, rotation);
+        }
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+
+        // Pass the slot angle down as the new baseAngle, so the child's
+        // own fan is a rotation of the parent's fan — not an independent drift.
+        drawNode(child, childPos, pos, depth + 1, slot);
+      });
+    }
+  }
+
+  async function generate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    draw();
+  }
+
+  // 5. Run
+  //async function generate() {
+    //ctx.clearRect(0, 0, canvas.width, canvas.height);
+//
+    //const grammar = await loadGrammar();
+    //renderTree(expand(grammar.start, grammar), grammar);
+  //}
+
+  function resizeCanvas(canvas, cssWidth, cssHeight) {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.style.width = cssWidth + 'px';
+    canvas.style.height = cssHeight + 'px';
+    canvas.width = Math.round(cssWidth * dpr);
+    canvas.height = Math.round(cssHeight * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // draw in CSS pixels
+  }
+
+  function resize() {
+    const cssSize = Math.min(window.innerWidth * 0.8, window.innerHeight * 0.8);
+    const dpr = window.devicePixelRatio || 1;
+
+    // CSS box
+    canvas.style.width = cssSize + 'px';
+    canvas.style.height = cssSize + 'px';
+
+    // Backing store
+    canvas.width = Math.round(cssSize * dpr);
+    canvas.height = Math.round(cssSize * dpr);
+
+    // Draw in CSS pixels
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Your layout math should now use cssSize, not canvas.width
+    centerX = cssSize / 2;
+    centerY = cssSize / 2;
+
+    generate();
+  }
+
+  function yieldOf(node, grammar) {
+    const terminals = new Set(grammar.terminals);
+    const out = [];
+    (function walk(n) {
+      if (n.children.length === 0) {
+        if (terminals.has(n.symbol)) out.push(n.symbol);  // skip ε and nonterminals with no rule
+        return;
+      }
+      n.children.forEach(walk);
+    })(node);
+    return out.join(' ');
+  }
+
+  (async () => {
+    try {
+      grammar = await loadGrammar();
+      draw();
+    } catch (e) {
+      console.error(e);
+    }
+  })();
+
+  (async () => {
+    const grammar = await loadGrammar();
+    console.log('yield:', yieldOf(expand(grammar.start, grammar), grammar));
+    renderTree(expand(grammar.start, grammar), grammar);
+  })();
+
+  window.addEventListener('resize', resize);
+
+  resize();
+  resizeCanvas(canvas, 900, 900);
+  generate();
+
+</script>
+<div style="position:absolute;top:90vh;">
+  <button onclick="generate()">Generate</button>
+</div>
+
+</body>
+</html>
