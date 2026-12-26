@@ -1,56 +1,64 @@
 {
   "name": "cfdg-example",
   "startshape": "F",
-  "startModifiers": { "h": 40 },
+  "startModifiers": [[ "h", 40 ]],
   "shapes": {
     "F": {
       "alternatives": [
-        [ { "shape": "E", "modifiers": {} } ],
-        [ { "shape": "F", "modifiers": { "s": 0.333 } } ]
+        [
+          { "shape": "E", "modifiers": [] },
+          { "shape": "F", "modifiers": [[ "s", 0.333 ]] }
+        ]
       ]
     },
     "E": {
       "alternatives": [
         [
-          { "shape": "D", "modifiers": { "y": 2, "r": 0 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 30 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 60 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 90 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 120 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 150 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 180 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 210 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 240 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 270 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 300 } },
-          { "shape": "D", "modifiers": { "y": 2, "r": 330 } }
+          { "shape": "D", "modifiers": [["r",   0], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r",  30], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r",  60], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r",  90], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r", 120], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r", 150], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r", 180], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r", 210], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r", 240], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r", 270], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r", 300], ["y", 2]] },
+          { "shape": "D", "modifiers": [["r", 330], ["y", 2]] }
         ]
       ]
     },
     "D": {
       "alternatives": [
-        [ { "shape": "C", "modifiers": {} } ],
-        [ { "shape": "D", "modifiers": { "x": 1, "s": 0.9, "r": 37 } } ]
+        [
+          { "shape": "C", "modifiers": [] },
+          { "shape": "D", "modifiers": [[ "x", 1], ["s", 0.9], ["r", 37]] }
+        ]
       ]
     },
     "C": {
       "alternatives": [
-        [ { "shape": "B", "modifiers": {} } ],
-        [ { "shape": "C", "modifiers": { "r": 13, "s": 0.95, "z": 0.5 } } ]
+        [
+          { "shape": "B", "modifiers": [] },
+          { "shape": "C", "modifiers": [[ "r", 13], ["s", 0.95], ["z", 0.5]] }
+        ]
       ]
     },
     "B": {
       "alternatives": [
         [
-          { "shape": "A", "modifiers": { "x": -0.5 } },
-          { "shape": "A", "modifiers": { "x": 0.5, "sat": 1 } }
+          { "shape": "A", "modifiers": [[ "x", -0.5]] },
+          { "shape": "A", "modifiers": [[ "x", 0.5], ["sat", 1]] }
         ]
       ]
     },
     "A": {
       "alternatives": [
-        [ { "shape": "CIRCLE", "modifiers": {} } ],
-        [ { "shape": "CIRCLE", "modifiers": { "s": 0.9, "b": 1 } } ]
+        [
+          { "shape": "CIRCLE", "modifiers": [] },
+          { "shape": "CIRCLE", "modifiers": [[ "s", 0.9], ["b", 1]] }
+        ]
       ]
     }
   },

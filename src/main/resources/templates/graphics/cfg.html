@@ -11,80 +11,166 @@
 <script>
   const canvas = document.getElementById('canvas');
   const ctx = canvas.getContext('2d');
-  let grammar = null;
-  var color = null;
 
-  const BASE_SCALE = 200;   // 1 CFDG unit = 200 px; tune to canvas size
-  const MAX_DEPTH = 24;
+  let grammar = null;
+  let dpr = 1;
+  let BASE_SCALE = 100;              // set properly in resize()
+  const MAX_DEPTH = 50;
+  let drawList = [];   // populated during renderShape, painted in draw()
+
+  // Per-shape threshold: how many times this shape may be expanded before we
+  // force the terminating alternative.
+  //   F: 1  -> F recurses at most once (F -> F[s .333] then F -> E)
+  //   D, C: 20 -> long spirals
+  //   others: 5 (E, B, A have no recursive alternative, so this is unused)
+  const RECURSION_LIMIT = { F: 6, D: 8, C: 6 };
+  const DEFAULT_RECURSION_LIMIT = 24
+
+  // ---------- geometry ----------
 
   function applyModifiers(mods) {
     if (!mods) return;
-    if (mods.x !== undefined) ctx.translate(mods.x * BASE_SCALE, 0);
-    if (mods.y !== undefined) ctx.translate(0, -mods.y * BASE_SCALE); // CFDG y is up
-    if (mods.r !== undefined) ctx.rotate(mods.r * Math.PI / 180);
-    if (mods.s !== undefined) ctx.scale(mods.s, mods.s);
-    if (mods.h !== undefined || mods.sat !== undefined || mods.b !== undefined) {
-      const h = mods.h ?? 0;
-      const sat = (mods.sat ?? 0) * 100;
-      const b = (mods.b ?? 0) * 100;
-      ctx.fillStyle = `hsl(${h}, ${sat}%, ${b}%)`;
+    for (const [key, value] of mods) {
+      switch (key) {
+        case 'x': ctx.translate(value * BASE_SCALE, 0); break;
+        case 'y': ctx.translate(0, value * BASE_SCALE); break;
+        case 'r': ctx.rotate(value * Math.PI / 180); break;
+        case 's': ctx.scale(value, value); break;
+        // 'h', 'sat', 'b', 'z' are handled by the colour/z accumulators, not here
+      }
     }
   }
 
-  function drawPrimitive(name) {
-    const r = 0.5 * BASE_SCALE;   // CFDG CIRCLE has radius 0.5 in unit space
-    if (name === 'CIRCLE') {
-      console.log("Circle");
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
+  // ---------- colour ----------
+
+  function clamp01(x) { return Math.max(0, Math.min(1, x)); }
+
+  function applyColor(state, mods) {
+    if (!mods) return state;
+    let { h, sat, b } = state;
+    for (const [key, value] of mods) {
+      if (key === 'h')   h   = ((h + value) % 360 + 360) % 360;
+      if (key === 'sat') sat = clamp01(sat + value);
+      if (key === 'b')   b   = clamp01(b + value);
     }
+    return { h, sat, b };
   }
 
-  function renderShape(name, depth, color) {
+  function hsbToCss({ h, sat, b }) {
+    const c = b * sat;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = b - c;
+    let r, g, bl;
+    if (h < 60)       [r, g, bl] = [c, x, 0];
+    else if (h < 120) [r, g, bl] = [x, c, 0];
+    else if (h < 180) [r, g, bl] = [0, c, x];
+    else if (h < 240) [r, g, bl] = [0, x, c];
+    else if (h < 300) [r, g, bl] = [x, 0, c];
+    else              [r, g, bl] = [c, 0, x];
+    const to255 = v => Math.round((v + m) * 255);
+    return `rgb(${to255(r)}, ${to255(g)}, ${to255(bl)})`;
+  }
 
+  // ---------- deterministic alternative selection ----------
+
+  function chooseAlternative(def, name, counts) {
+    const alts = def.alternatives;
+    if (alts.length === 1) return alts[0];
+
+    const n = counts[name] ?? 0;
+
+    const isRecursive = b => b.some(r => r.shape === name);
+    const recursive = alts.find(isRecursive);
+    const terminating = alts.find(b => !isRecursive(b));
+
+    if (!recursive && !terminating) {
+      return alts[n % alts.length];
+    }
+
+    const limit = RECURSION_LIMIT[name] ?? DEFAULT_RECURSION_LIMIT;
+    const depthBias = Math.min(1, n / limit);
+    if (terminating && depthBias >= 1) return terminating;
+    return recursive ?? terminating ?? alts[0];
+  }
+
+  // ---------- drawing ----------
+
+  function drawPrimitive(name, color, z) {
+    if (name !== 'CIRCLE') return;
+    const m = ctx.getTransform();
+    const r = 0.5 * BASE_SCALE * Math.hypot(m.a, m.b);
+    if (r < 0.5) return;           // skip sub-pixel circles
+    drawList.push({ x: m.e, y: m.f, r, fill: hsbToCss(color), brightness: color.b, z });
+  }
+
+  function renderShape(name, depth, color, z, counts) {
     if (depth > MAX_DEPTH) return;
 
+    counts[name] = (counts[name] ?? 0) + 1;
+
     const def = grammar.shapes[name];
-    if (!def) { drawPrimitive(name); return; }
-
-    const alts = def.alternatives;
-
-    // Choose an alternative. When deep, prefer one that doesn't self-reference
-    // (the CFDG "escape hatch" heuristic).
-    let body;
-    if (alts.length === 1) {
-      body = alts[0];
-    } else if (depth >= MAX_DEPTH - 3) {
-      const escape = alts.find(b => !b.some(r => r.shape === name));
-      body = escape ?? alts[Math.floor(Math.random() * alts.length)];
-    } else {
-      body = alts[Math.floor(Math.random() * alts.length)];
+    if (!def) {
+      drawPrimitive(name, color, z);
+      return;
     }
 
+    const body = chooseAlternative(def, name, counts);
     for (const ref of body) {
       const childColor = applyColor(color, ref.modifiers);
+      const childZ = z + (ref.modifiers?.z ?? 0);
       ctx.save();
-      applyModifiers(ref.modifiers);       // geometry only now
-      ctx.fillStyle = `hsl(${childColor.h}, ${childColor.sat * 100}%, ${childColor.b * 100}%)`;
-      renderShape(ref.shape, depth + 1, childColor);
+      applyModifiers(ref.modifiers);
+      renderShape(ref.shape, depth + 1, childColor, childZ, { ...counts });
       ctx.restore();
     }
   }
 
   function draw() {
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = 'hsl(0, 0%, 0%)';
-
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-
+    drawList = [];
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
     ctx.save();
+    ctx.translate(canvas.width / (2 * dpr), canvas.height / (2 * dpr));
+    counts = {};
+    const startColor = applyColor({ h: 0, sat: 0, b: 0 }, grammar.startModifiers);
+    const startZ = grammar.startModifiers?.z ?? 0;
     applyModifiers(grammar.startModifiers);
-    renderShape(grammar.startshape, 0, color);
+    renderShape(grammar.startshape, 0, startColor, startZ, counts);
     ctx.restore();
+
+    drawList.sort((a, b) => a.z - b.z);
+
+    // after building drawList, before painting:
+    if (drawList.length > 0) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const c of drawList) {
+        minX = Math.min(minX, c.x - c.r); maxX = Math.max(maxX, c.x + c.r);
+        minY = Math.min(minY, c.y - c.r); maxY = Math.max(maxY, c.y + c.r);
+      }
+      const w = maxX - minX, h = maxY - minY;
+      const scale = Math.min(canvas.width / w, canvas.height / h) * 0.9;
+      const tx = canvas.width / 2 - scale * (minX + maxX) / 2;
+      const ty = canvas.height / 2 - scale * (minY + maxY) / 2;
+      ctx.setTransform(scale, 0, 0, scale, tx, ty);
+    }
+
+    for (const c of drawList) {
+      ctx.fillStyle = c.fill;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    console.log('circles drawn:', drawList.length);
+    if (drawList.length > 0) {
+      const xs = drawList.map(c => c.x), ys = drawList.map(c => c.y);
+      console.log('bbox x', Math.min(...xs), Math.max(...xs),
+        'y', Math.min(...ys), Math.max(...ys),
+        'canvas', canvas.width, canvas.height);
+    }
   }
+
+  // ---------- loading / sizing ----------
 
   async function loadGrammar() {
     const res = await fetch('/resources/cfg/mandala.json');
@@ -92,235 +178,34 @@
     return await res.json();
   }
 
-  (async () => {
-    try {
-      grammar = await loadGrammar();
-      color = applyColor({ h: 0, sat: 0, b: 0 }, grammar.startModifiers);
-      console.log('loaded grammar:', grammar.name, Object.keys(grammar.shapes));
-      draw();
-    } catch (e) {
-      console.error(e);
-    }
-  })();
-
-  // CFDG colour: hue in degrees (0..360), sat and brightness in 0..1.
-  // Modifiers are ADDITIVE (except hue, which wraps).
-  function applyColor(state, mods) {
-    if (!mods) return state;
-    return {
-      h: ((state.h + (mods.h ?? 0)) % 360 + 360) % 360,
-      sat: clamp01(state.sat + (mods.sat ?? 0)),
-      b:   clamp01(state.b   + (mods.b   ?? 0)),
-    };
-  }
-  function clamp01(x) { return Math.max(0, Math.min(1, x)); }
-
-
-
-
-
-
-  function chooseAlternative(def, depth, maxDepth) {
-    const alts = def.alternatives;
-    if (alts.length === 1) return alts[0];
-    // CFDG-ish heuristic: when deep, prefer alternatives that don't self-reference
-    if (depth >= maxDepth - 1) {
-      const terminating = alts.filter(body =>
-        body.every(ref => ref.shape !== currentShapeName(ref)));
-      // (simplification — see note below)
-    }
-    return alts[Math.floor(Math.random() * alts.length)];
-  }
-
-  let currentShapeName = () => '';   // set during recursion, see below
-
-  function expand(symbol, grammar, depth = 0, maxDepth = 8) {
-    const node = { symbol, children: [] };
-    const nonterminals = new Set(grammar.nonterminals);
-
-    // Terminal: nothing to expand
-    if (!nonterminals.has(symbol)) return node;
-    if (depth >= maxDepth) return node;          // safety valve for non-terminating rules
-
-    const alternatives = grammar.rules[symbol];
-    if (!alternatives || alternatives.length === 0) return node;  // no rule: treat as terminal
-
-    const rhs = alternatives[Math.floor(Math.random() * alternatives.length)];
-    node.children = rhs.map(s => expand(s, grammar, depth + 1, maxDepth));
-    return node;
-  }
-
-  // 3. Shape drawing (rotation in radians; 0 = "pointing up")
-  var centerX = canvas.width / 2;
-  var centerY = canvas.height / 2;
-
-  function drawHeart(x, y, size, rotation = 0) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rotation);
-    ctx.beginPath();
-    // Heart drawn pointing "up" (tip at bottom, lobes at top)
-    ctx.moveTo(0, size * 0.3);
-    ctx.bezierCurveTo(0, 0, -size, 0, -size, size * 0.3);
-    ctx.bezierCurveTo(-size, size * 0.7, 0, size * 1.1, 0, size * 1.5);
-    ctx.bezierCurveTo(0, size * 1.1, size, size * 0.7, size, size * 0.3);
-    ctx.bezierCurveTo(size, 0, 0, 0, 0, size * 0.3);
-    ctx.fillStyle = '#e74c3c';
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawCircle(x, y, size) {
-    ctx.beginPath();
-    ctx.arc(x, y, size, 0, Math.PI * 2);
-    ctx.fillStyle = '#3498db';
-    ctx.fill();
-  }
-
-  function drawSquare(x, y, size, rotation = 0) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rotation);
-    ctx.fillStyle = '#2ecc71';
-    ctx.fillRect(-size, -size, size * 2, size * 2);
-    ctx.restore();
-  }
-
-  // 4. Render the tree, orienting each child toward its parent
-  function renderTree(root) {
-    drawNode(root, { x: centerX, y: centerY }, null, 0, 0);
-
-    function drawNode(node, pos, parentPos, depth, baseAngle) {
-      const size = 12 + Math.random() * 8;
-
-      let rotation = 0;
-      if (parentPos) {
-        rotation = Math.atan2(parentPos.y - pos.y, parentPos.x - pos.x) - Math.PI / 2;
-      }
-
-      switch (node.symbol) {
-        case 'H': drawHeart(pos.x, pos.y, size, rotation); break;
-        case 'C': drawCircle(pos.x, pos.y, size); break;
-        case 'Q': drawSquare(pos.x, pos.y, size, rotation); break;
-      }
-
-      const n = node.children.length;
-      if (n === 0) return;
-
-      const childRadius = 40 + (depth + 1) * 18;
-
-      node.children.forEach((child, i) => {
-        // Angles anchored to the GLOBAL frame (baseAngle), evenly spaced,
-        // with jitter CENTERED on the slot instead of added to it.
-        const slot = baseAngle + (i / n) * Math.PI * 2;
-        const jitter = (Math.random() - 0.5) * 0.3;   // [-0.15, +0.15]
-        const angle = slot + jitter;
-
-        const childPos = {
-          x: pos.x + Math.cos(angle) * childRadius,
-          y: pos.y + Math.sin(angle) * childRadius
-        };
-
-        // --- debug: connector line from parent to child ---
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(pos.x, pos.y);
-        ctx.lineTo(childPos.x, childPos.y);
-        if (depth == 0) {
-          drawSquare(pos.x, pos.y, 5, rotation);
-        }
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.restore();
-
-        // Pass the slot angle down as the new baseAngle, so the child's
-        // own fan is a rotation of the parent's fan — not an independent drift.
-        drawNode(child, childPos, pos, depth + 1, slot);
-      });
-    }
+  function resize() {
+    const cssSize = Math.min(window.innerWidth * 0.8, window.innerHeight * 0.8);
+    dpr = window.devicePixelRatio || 1;
+    canvas.style.width = cssSize + 'px';
+    canvas.style.height = cssSize + 'px';
+    canvas.width = Math.round(cssSize * dpr);
+    canvas.height = Math.round(cssSize * dpr);
+    BASE_SCALE = cssSize / 12;      // 1 CFDG unit = 1/12 of canvas; ~12 units wide
   }
 
   async function generate() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
+    if (!grammar) grammar = await loadGrammar();
     draw();
+    console.log('canvas', canvas.width, canvas.height,
+      'dpr', dpr,
+      'css', canvas.width / dpr,
+      'BASE_SCALE', BASE_SCALE,
+      'unitsWide', (canvas.width / dpr) / BASE_SCALE);
   }
 
-  // 5. Run
-  //async function generate() {
-    //ctx.clearRect(0, 0, canvas.width, canvas.height);
-//
-    //const grammar = await loadGrammar();
-    //renderTree(expand(grammar.start, grammar), grammar);
-  //}
-
-  function resizeCanvas(canvas, cssWidth, cssHeight) {
-    const dpr = window.devicePixelRatio || 1;
-    canvas.style.width = cssWidth + 'px';
-    canvas.style.height = cssHeight + 'px';
-    canvas.width = Math.round(cssWidth * dpr);
-    canvas.height = Math.round(cssHeight * dpr);
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // draw in CSS pixels
-  }
-
-  function resize() {
-    const cssSize = Math.min(window.innerWidth * 0.8, window.innerHeight * 0.8);
-    const dpr = window.devicePixelRatio || 1;
-
-    // CSS box
-    canvas.style.width = cssSize + 'px';
-    canvas.style.height = cssSize + 'px';
-
-    // Backing store
-    canvas.width = Math.round(cssSize * dpr);
-    canvas.height = Math.round(cssSize * dpr);
-
-    // Draw in CSS pixels
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    // Your layout math should now use cssSize, not canvas.width
-    centerX = cssSize / 2;
-    centerY = cssSize / 2;
-
-    generate();
-  }
-
-  function yieldOf(node, grammar) {
-    const terminals = new Set(grammar.terminals);
-    const out = [];
-    (function walk(n) {
-      if (n.children.length === 0) {
-        if (terminals.has(n.symbol)) out.push(n.symbol);  // skip ε and nonterminals with no rule
-        return;
-      }
-      n.children.forEach(walk);
-    })(node);
-    return out.join(' ');
-  }
-
-  (async () => {
-    try {
-      grammar = await loadGrammar();
-      draw();
-    } catch (e) {
-      console.error(e);
-    }
-  })();
-
-  (async () => {
-    const grammar = await loadGrammar();
-    console.log('yield:', yieldOf(expand(grammar.start, grammar), grammar));
-    renderTree(expand(grammar.start, grammar), grammar);
-  })();
-
-  window.addEventListener('resize', resize);
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, 200);
+  });
 
   resize();
-  resizeCanvas(canvas, 900, 900);
   generate();
-
 </script>
 <div style="position:absolute;top:90vh;">
   <button onclick="generate()">Generate</button>

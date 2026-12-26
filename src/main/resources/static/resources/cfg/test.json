@@ -1,0 +1,16 @@
+{
+  "name": "cfdg-example",
+  "startshape": "F",
+  "startModifiers": { "h": 40 },
+  "shapes": {
+    "F": {
+      "alternatives": [
+        [
+          { "shape": "CIRCLE", "modifiers": { "s": 0.9, "b": 1, "sat": 1 } },
+          { "shape": "CIRCLE", "modifiers": {} }
+        ]
+      ]
+    }
+  },
+  "primitives": ["CIRCLE"]
+}
