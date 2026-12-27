@@ -106,6 +106,8 @@
   function renderShape(name, depth, color, z, counts) {
     if (depth > MAX_DEPTH) return;
 
+    z += 1;
+
     counts[name] = (counts[name] ?? 0) + 1;
 
     const def = grammar.shapes[name];
@@ -120,7 +122,7 @@
       const childZ = z + (ref.modifiers?.z ?? 0);
       ctx.save();
       applyModifiers(ref.modifiers);
-      renderShape(ref.shape, depth + 1, childColor, childZ, { ...counts });
+      renderShape(ref.shape, depth + 1, childColor, z, { ...counts });
       ctx.restore();
     }
   }
