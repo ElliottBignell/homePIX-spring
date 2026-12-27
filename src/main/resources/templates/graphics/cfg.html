@@ -32,8 +32,8 @@
     if (!mods) return;
     for (const [key, value] of mods) {
       switch (key) {
-        case 'x': ctx.translate(value * BASE_SCALE, 0); break;
-        case 'y': ctx.translate(0, value * BASE_SCALE); break;
+        case 'x': ctx.translate(-value * BASE_SCALE, 0); break;
+        case 'y': ctx.translate(0, -value * BASE_SCALE); break;
         case 'r': ctx.rotate(value * Math.PI / 180); break;
         case 's': ctx.scale(value, value); break;
         // 'h', 'sat', 'b', 'z' are handled by the colour/z accumulators, not here
@@ -100,7 +100,7 @@
     const m = ctx.getTransform();
     const r = 0.5 * BASE_SCALE * Math.hypot(m.a, m.b);
     if (r < 0.5) return;           // skip sub-pixel circles
-    drawList.push({ x: m.e, y: m.f, r, fill: hsbToCss(color), brightness: color.b, z });
+    drawList.push({ x: -m.e, y: m.f, r, fill: hsbToCss(color), brightness: color.b, z });
   }
 
   function renderShape(name, depth, color, z, counts) {
