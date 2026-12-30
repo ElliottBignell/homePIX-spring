@@ -14,31 +14,42 @@
 
   let grammar = null;
   let dpr = 1;
-  let BASE_SCALE = 100;              // set properly in resize()
-  const MAX_DEPTH = 50;
-  let drawList = [];   // populated during renderShape, painted in draw()
+  let BASE_SCALE = 100;
+  const MIN_SCALE = 1;   // stop expanding when the unit circle would be < ~1 device px
+  const MAX_DEPTH = 60;
+  const MAX_NODES = 500_000;        // global expansion budget per render
+  let drawList = [];
 
-  // Per-shape threshold: how many times this shape may be expanded before we
-  // force the terminating alternative.
-  //   F: 1  -> F recurses at most once (F -> F[s .333] then F -> E)
-  //   D, C: 20 -> long spirals
-  //   others: 5 (E, B, A have no recursive alternative, so this is unused)
+  // Soft per-shape preferences — aesthetic only. The budget is what prevents crashes.
   const RECURSION_LIMIT = { F: 6, D: 8, C: 6 };
-  const DEFAULT_RECURSION_LIMIT = 24
+  const DEFAULT_RECURSION_LIMIT = 24;
 
-  // ---------- geometry ----------
+  const DEG = Math.PI / 180;
+  const FUNCS = {
+    sin: x => Math.sin(x * DEG),
+    cos: x => Math.cos(x * DEG),
+    tan: x => Math.tan(x * DEG),
+    abs: Math.abs,
+    sqrt: Math.sqrt,
+  };
 
-  function applyModifiers(mods) {
-    if (!mods) return;
+  // ---------- geometry (matrix-based; ctx is never touched during traversal) ----------
+
+  function modsToMatrix(parentMatrix, mods) {
+
+    const m = new DOMMatrix(parentMatrix);
+
+    if (!mods) return m;
     for (const [key, value] of mods) {
+      const v = typeof value === 'number' ? value : evalExpr(value);
       switch (key) {
-        case 'x': ctx.translate(-value * BASE_SCALE, 0); break;
-        case 'y': ctx.translate(0, -value * BASE_SCALE); break;
-        case 'r': ctx.rotate(value * Math.PI / 180); break;
-        case 's': ctx.scale(value, value); break;
-        // 'h', 'sat', 'b', 'z' are handled by the colour/z accumulators, not here
+        case 'x': m.translateSelf(v * BASE_SCALE, 0); break;
+        case 'y': m.translateSelf(0, -v * BASE_SCALE); break;
+        case 'r': m.rotateSelf(-v); break;
+        case 's': m.scaleSelf(v, v); break;
       }
     }
+    return m;
   }
 
   // ---------- colour ----------
@@ -49,11 +60,21 @@
     if (!mods) return state;
     let { h, sat, b } = state;
     for (const [key, value] of mods) {
-      if (key === 'h')   h   = ((h + value) % 360 + 360) % 360;
-      if (key === 'sat') sat = clamp01(sat + value);
-      if (key === 'b')   b   = clamp01(b + value);
+      const v = typeof value === 'number' ? value : evalExpr(value);
+      if (key === 'h')   h   = ((h + v) % 360 + 360) % 360;
+      if (key === 'sat') sat = clamp01(sat + v);
+      if (key === 'b')   b   = clamp01(b + v);
     }
     return { h, sat, b };
+  }
+
+  function zOf(mods) {
+    if (!mods) return 0;
+    let z = 0;
+    for (const [key, value] of mods) {
+      if (key === 'z') z += typeof value === 'number' ? value : evalExpr(value);
+    }
+    return z;
   }
 
   function hsbToCss({ h, sat, b }) {
@@ -71,6 +92,107 @@
     return `rgb(${to255(r)}, ${to255(g)}, ${to255(bl)})`;
   }
 
+  // ---------- expression evaluation ----------
+
+  function evalExpr(v, env) {
+    if (typeof v === 'number') return v;
+    const s = String(v);
+    let i = 0;
+    const skip = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+
+    function expr() {
+      let v = term();
+      for (;;) { skip();
+        if (s[i] === '+') { i++; v += term(); }
+        else if (s[i] === '-') { i++; v -= term(); }
+        else break; }
+      return v;
+    }
+    function term() {
+      let v = factor();
+      for (;;) { skip();
+        if (s[i] === '*') { i++; v *= factor(); }
+        else if (s[i] === '/') { i++; v /= factor(); }
+        else break; }
+      return v;
+    }
+    function factor() {
+      skip();
+
+      // unary minus
+      if (s[i] === '-') { i++; return -factor(); }
+      if (s[i] === '+') { i++; return factor(); }
+
+      // parenthesised expression
+      if (s[i] === '(') { i++; const v = expr(); skip(); if (s[i] === ')') i++; return v; }
+
+      // identifier: function call or variable
+      if (/[a-zA-Z_]/.test(s[i])) {
+        const start = i;
+        while (i < s.length && /[a-zA-Z0-9_]/.test(s[i])) i++;
+        const name = s.slice(start, i);
+        skip();
+        if (s[i] === '(') {
+          // function call
+          i++;
+          const arg = expr();
+          skip();
+          if (s[i] === ')') i++;
+          const fn = FUNCS[name];
+          if (!fn) throw new Error(`unknown function: ${name}`);
+          return fn(arg);
+        }
+        // bare identifier — look it up in env
+        if (env && name in env) {
+          return evalExpr(env[name], env);
+        }
+        throw new Error(`unknown variable: ${name}`);
+      }
+
+      // number
+      const start = i;
+      while (i < s.length && /[0-9.]/.test(s[i])) i++;
+      return parseFloat(s.slice(start, i));
+    }
+
+    return expr();
+  }
+
+  function preeval(grammar) {
+
+    const env = grammar.variables || {};
+    const fix = mods => {
+      if (!mods) return;
+      for (const pair of mods) pair[1] = evalExpr(pair[1], env);
+    };
+    if (grammar.config) {
+      fix(grammar.config.background);
+      fix(grammar.config.size);
+    }
+    fix(grammar.startModifiers);
+    for (const def of Object.values(grammar.shapes)) {
+      for (const body of def.alternatives) {
+        for (const ref of body) {
+          fix(ref.modifiers);
+          if (ref.loop) {
+            fix(ref.loop.modifiers);
+            ref.loop.count = Math.round(evalExpr(ref.loop.count, env));
+          }
+        }
+      }
+    }
+    // paths: their command args are left as strings (evaluated at draw time),
+    // but the fill/stroke modifiers can be preevaled now
+    for (const p of Object.values(grammar.paths || {})) {
+      if (p.fill) fix(p.fill.modifiers);
+      if (p.stroke) fix(p.stroke.modifiers);
+      // note: p.stroke.width can be an expression — eval it
+      if (p.stroke && typeof p.stroke.width !== 'number') {
+        p.stroke.width = evalExpr(p.stroke.width, { ...env, ...(p.variables || {}) });
+      }
+    }
+  }
+
   // ---------- deterministic alternative selection ----------
 
   function chooseAlternative(def, name, counts) {
@@ -78,76 +200,174 @@
     if (alts.length === 1) return alts[0];
 
     const n = counts[name] ?? 0;
-
     const isRecursive = b => b.some(r => r.shape === name);
-    const recursive = alts.find(isRecursive);
-    const terminating = alts.find(b => !isRecursive(b));
+    const recursive = alts.filter(isRecursive);
+    const terminating = alts.filter(b => !isRecursive(b));
 
-    if (!recursive && !terminating) {
+    if (recursive.length === 0) {
       return alts[n % alts.length];
     }
 
     const limit = RECURSION_LIMIT[name] ?? DEFAULT_RECURSION_LIMIT;
     const depthBias = Math.min(1, n / limit);
-    if (terminating && depthBias >= 1) return terminating;
-    return recursive ?? terminating ?? alts[0];
+    if (terminating.length > 0 && depthBias >= 1) {
+      return terminating[n % terminating.length];
+    }
+    return recursive[n % recursive.length];
   }
 
   // ---------- drawing ----------
 
-  function drawPrimitive(name, color, z) {
-    if (name !== 'CIRCLE') return;
-    const m = ctx.getTransform();
-    const r = 0.5 * BASE_SCALE * Math.hypot(m.a, m.b);
-    if (r < 0.5) return;           // skip sub-pixel circles
-    drawList.push({ x: -m.e, y: m.f, r, fill: hsbToCss(color), brightness: color.b, z });
+  function drawPrimitiveAt(name, color, z, m) {
+
+    if (name == 'CIRCLE') {
+
+      const r = 0.5 * BASE_SCALE * Math.hypot(m.a, m.b);
+      if (r < 0.5) return;
+      drawList.push({ x: -m.e, y: m.f, r, fill: hsbToCss(color), brightness: color.b, z });
+    }
   }
 
-  function renderShape(name, depth, color, z, counts) {
-    if (depth > MAX_DEPTH) return;
+  function drawPathAt(pathDef, color, z, m) {
 
-    z += 1;
+    const env = { ...(grammar.variables || {}), ...(pathDef.variables || {}) };
 
-    counts[name] = (counts[name] ?? 0) + 1;
-
-    const def = grammar.shapes[name];
-    if (!def) {
-      drawPrimitive(name, color, z);
-      return;
+    // Evaluate the path commands' expressions, transform each point by m,
+    // and push a path instruction onto drawList.
+    const points = [];
+    for (const cmd of pathDef.commands) {
+      if (cmd.op === 'MOVETO' || cmd.op === 'LINETO') {
+        const x = evalExpr(cmd.args[0], env);
+        const y = evalExpr(cmd.args[1], env);
+        // transform (x, y) by m → device coordinates
+        const dev = m.transformPoint(new DOMPoint(x * BASE_SCALE, -y * BASE_SCALE));
+        points.push([dev.x, dev.y]);
+      }
+      // CLOSEPOLY needs no points — the paint loop closes the path
     }
 
-    const body = chooseAlternative(def, name, counts);
-    for (const ref of body) {
-      const childColor = applyColor(color, ref.modifiers);
-      const childZ = z + (ref.modifiers?.z ?? 0);
-      ctx.save();
-      applyModifiers(ref.modifiers);
-      renderShape(ref.shape, depth + 1, childColor, z, { ...counts });
-      ctx.restore();
+    // Fill colour = current colour + fill.modifiers
+    const fillColor = pathDef.fill
+      ? hsbToCss(applyColor(color, pathDef.fill.modifiers))
+      : null;
+    // Stroke colour = current colour + stroke.modifiers
+    const strokeColor = pathDef.stroke
+      ? hsbToCss(applyColor(color, pathDef.stroke.modifiers))
+      : null;
+
+    drawList.push({
+      kind: 'path',
+      points,
+      fill: fillColor,
+      stroke: strokeColor,
+      strokeWidth: pathDef.stroke
+        ? pathDef.stroke.width * BASE_SCALE * Math.hypot(m.a, m.b)
+        : 0,
+      join: pathDef.stroke?.join ?? 'miter',
+      fillMode: pathDef.fill?.mode ?? 'nonzero',
+      z,
+    });
+  }
+
+  // ---------- iterative traversal ----------
+
+  function renderAll(centerM) {
+    const startColor = applyColor({ h: 0, sat: 0, b: 0 }, grammar.startModifiers);
+    const startZ = zOf(grammar.startModifiers);
+    const startM = modsToMatrix(centerM, grammar.startModifiers);
+
+    const stack = [{
+      name: grammar.startshape, depth: 0,
+      color: startColor, z: startZ, counts: {}, m: startM,
+    }];
+
+    let nodes = 0;
+
+    while (stack.length > 0) {
+      if (nodes++ > MAX_NODES) break;
+      const it = stack.pop();
+      if (it.depth > MAX_DEPTH) continue;
+
+      const scale = Math.hypot(it.m.a, it.m.b);
+      if (scale * 0.5 * BASE_SCALE < MIN_SCALE) continue;   // too small — stop
+
+      const counts = { ...it.counts };
+      counts[it.name] = (counts[it.name] ?? 0) + 1;
+
+      const pathDef = grammar.paths?.[it.name];
+      if (pathDef) {
+        drawPathAt(pathDef, it.color, it.z, it.m);
+        continue;
+      }
+
+      const def = grammar.shapes[it.name];
+      if (!def) {
+        drawPrimitiveAt(it.name, it.color, it.z, it.m);
+        continue;
+      }
+      const body = chooseAlternative(def, it.name, counts);
+
+      // Push in REVERSE so the first ref in the body is popped first (shallow-first DFS)
+      for (let i = body.length - 1; i >= 0; i--) {
+        const ref = body[i];
+        if (ref.loop) {
+          let loopM = new DOMMatrix(it.m);
+          let loopColor = it.color;
+          let loopZ = it.z;
+          for (let k = 0; k < ref.loop.count; k++) {
+            stack.push({
+              name: ref.shape,
+              depth: it.depth + 1,
+              color: applyColor(loopColor, ref.modifiers),
+              z: loopZ + zOf(ref.modifiers),
+              counts,
+              m: modsToMatrix(loopM, ref.modifiers),
+            });
+            loopM = modsToMatrix(loopM, ref.loop.modifiers);
+            loopColor = applyColor(loopColor, ref.loop.modifiers);
+            loopZ += zOf(ref.loop.modifiers);
+          }
+        } else {
+          stack.push({
+            name: ref.shape, depth: it.depth + 1,
+            color: applyColor(it.color, ref.modifiers),
+            z: it.z + zOf(ref.modifiers), counts,
+            m: modsToMatrix(it.m, ref.modifiers),
+          });
+        }
+      }
     }
   }
 
   function draw() {
     drawList = [];
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
-    ctx.save();
-    ctx.translate(canvas.width / (2 * dpr), canvas.height / (2 * dpr));
-    counts = {};
-    const startColor = applyColor({ h: 0, sat: 0, b: 0 }, grammar.startModifiers);
-    const startZ = grammar.startModifiers?.z ?? 0;
-    applyModifiers(grammar.startModifiers);
-    renderShape(grammar.startshape, 0, startColor, startZ, counts);
-    ctx.restore();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (grammar.config?.background) {
+      const bg = applyColor({ h: 0, sat: 0, b: 0 }, grammar.config.background);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = hsbToCss(bg);
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    const centerM = new DOMMatrix().translateSelf(canvas.width / 2, canvas.height / 2);
+    renderAll(centerM);
 
     drawList.sort((a, b) => a.z - b.z);
 
-    // after building drawList, before painting:
     if (drawList.length > 0) {
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       for (const c of drawList) {
-        minX = Math.min(minX, c.x - c.r); maxX = Math.max(maxX, c.x + c.r);
-        minY = Math.min(minY, c.y - c.r); maxY = Math.max(maxY, c.y + c.r);
+        if (c.kind === 'path') {
+          for (const p of c.points) {
+            minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+            minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+          }
+        } else {
+          minX = Math.min(minX, c.x - c.r); maxX = Math.max(maxX, c.x + c.r);
+          minY = Math.min(minY, c.y - c.r); maxY = Math.max(maxY, c.y + c.r);
+        }
       }
       const w = maxX - minX, h = maxY - minY;
       const scale = Math.min(canvas.width / w, canvas.height / h) * 0.9;
@@ -157,47 +377,89 @@
     }
 
     for (const c of drawList) {
-      ctx.fillStyle = c.fill;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-      ctx.fill();
+      if (c.kind === 'path') {
+        ctx.beginPath();
+        ctx.moveTo(c.points[0][0], c.points[0][1]);
+        for (let i = 1; i < c.points.length; i++) {
+          ctx.lineTo(c.points[i][0], c.points[i][1]);
+        }
+        ctx.closePath();
+        if (c.fill) {
+          ctx.fillStyle = c.fill;
+          ctx.fill(c.fillMode);
+        }
+        if (c.stroke) {
+          ctx.strokeStyle = c.stroke;
+          ctx.lineWidth = c.strokeWidth;
+          ctx.lineJoin = c.join;
+          ctx.stroke();
+        }
+      } else {
+        // circle (existing code)
+        ctx.fillStyle = c.fill;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     console.log('circles drawn:', drawList.length);
-    if (drawList.length > 0) {
-      const xs = drawList.map(c => c.x), ys = drawList.map(c => c.y);
-      console.log('bbox x', Math.min(...xs), Math.max(...xs),
-        'y', Math.min(...ys), Math.max(...ys),
-        'canvas', canvas.width, canvas.height);
-    }
   }
 
   // ---------- loading / sizing ----------
 
-  async function loadGrammar() {
-    const res = await fetch('/resources/cfg/mandala.json');
+  async function loadGrammarFromResource() {
+    const res = await fetch('/resources/cfg/explode.json');
     if (!res.ok) throw new Error(`mandala load failed: ${res.status}`);
     return await res.json();
   }
 
+  function parseGrammar(jsonString) {
+    const g = JSON.parse(jsonString);
+    if (!g || !g.startshape || !g.shapes) throw new Error('grammar missing startshape/shapes');
+    return g;
+  }
+
   function resize() {
+
     const cssSize = Math.min(window.innerWidth * 0.8, window.innerHeight * 0.8);
     dpr = window.devicePixelRatio || 1;
     canvas.style.width = cssSize + 'px';
     canvas.style.height = cssSize + 'px';
     canvas.width = Math.round(cssSize * dpr);
     canvas.height = Math.round(cssSize * dpr);
-    BASE_SCALE = cssSize / 12;      // 1 CFDG unit = 1/12 of canvas; ~12 units wide
+    BASE_SCALE = canvas.width / 12;      // device px: 1 CFDG unit = 1/12 of canvas
   }
 
-  async function generate() {
-    if (!grammar) grammar = await loadGrammar();
+  function generate() {
+
+    console.log('grammar loaded?', grammar?.name, 'startshape:', grammar?.startshape);
+    if (!grammar) return;
+    preeval(grammar);
     draw();
     console.log('canvas', canvas.width, canvas.height,
-      'dpr', dpr,
-      'css', canvas.width / dpr,
+      'dpr', dpr, 'css', canvas.width / dpr,
       'BASE_SCALE', BASE_SCALE,
-      'unitsWide', (canvas.width / dpr) / BASE_SCALE);
+      'unitsWide', canvas.width / BASE_SCALE);
+  }
+
+  async function generateFromJSON(jsonString) {
+    try {
+      grammar = parseGrammar(jsonString);
+      generate();
+    } catch (e) {
+      console.error('invalid grammar:', e);
+    }
+  }
+
+  async function generateFromResource() {
+    try {
+      if (!grammar) grammar = await loadGrammarFromResource();
+      console.log('loaded resource grammar:', grammar.name, Object.keys(grammar.shapes));
+      generate();
+    } catch (e) {
+      console.error('load failed:', e);
+    }
   }
 
   let resizeTimer = null;
@@ -206,11 +468,336 @@
     resizeTimer = setTimeout(resize, 200);
   });
 
+  function tokenise(src) {
+    const tokens = [];
+    let i = 0;
+    const n = src.length;
+
+    const isDigit = c => c >= '0' && c <= '9';
+    const isIdentStart = c => /[A-Za-z_]/.test(c);
+    const isIdentChar = c => /[A-Za-z0-9_]/.test(c);
+
+    while (i < n) {
+      const c = src[i];
+
+      // whitespace
+      if (/\s/.test(c)) { i++; continue; }
+
+      // line comment
+      if (c === '/' && src[i + 1] === '/') {
+        i += 2;
+        while (i < n && src[i] !== '\n') i++;
+        continue;
+      }
+
+      // block comment
+      if (c === '/' && src[i + 1] === '*') {
+        i += 2;
+        while (i < n && !(src[i] === '*' && src[i + 1] === '/')) i++;
+        i += 2;
+        continue;
+      }
+
+      // number
+      if (isDigit(c) || (c === '.' && isDigit(src[i + 1]))) {
+        const start = i;
+        while (i < n && isDigit(src[i])) i++;
+        if (src[i] === '.') {
+          i++;
+          while (i < n && isDigit(src[i])) i++;
+        }
+        tokens.push({ type: 'number', value: parseFloat(src.slice(start, i)), pos: start });
+        continue;
+      }
+
+      // identifier
+      if (isIdentStart(c)) {
+        const start = i;
+        while (i < n && isIdentChar(src[i])) i++;
+        tokens.push({ type: 'ident', value: src.slice(start, i), pos: start });
+        continue;
+      }
+
+      // double colon
+      if (c === ':' && src[i + 1] === ':') {
+        tokens.push({ type: 'punct', value: '::', pos: i });
+        i += 2;
+        continue;
+      }
+
+      // single-char punctuation / operators
+      if ('{}[](),=+-*/^'.includes(c)) {
+        const type = '+-*/^'.includes(c) ? 'op' : 'punct';
+        tokens.push({ type, value: c, pos: i });
+        i++;
+        continue;
+      }
+
+      throw new Error(`unexpected character '${c}' at position ${i}`);
+    }
+
+    return tokens;
+  }
+
+  function parse(tokens) {
+
+    let i = 0;
+    const peek = (o = 0) => tokens[i + o];
+    const next = () => tokens[i++];
+    const at = (v) => peek()?.value === v;
+    const atType = (t) => peek()?.type === t;
+    const eat = (v) => { if (at(v)) { i++; return true; } return false; };
+    const expect = (v) => {
+      if (!at(v)) throw new Error(`expected '${v}' at ${peek()?.pos}, got '${peek()?.value}'`);
+      return tokens[i++];
+    };
+
+    const KEY_ALIASES = {
+      hue: 'h',
+      saturation: 'sat',
+      brightness: 'b',
+      bright: 'b',
+      alpha: 'a',
+    };
+
+    const grammar = {
+      name: 'parsed',
+      startshape: null,
+      startModifiers: [],
+      variables: {},
+      config: {},
+      shapes: {},
+      paths: {},
+      primitives: ['CIRCLE'],
+    };
+
+    const ENUMS = {
+      RoundJoin: 'round',
+      BevelJoin: 'bevel',
+      MiterJoin: 'miter',
+      EvenOdd: 'evenodd',
+      NonZero: 'nonzero',
+    };
+
+    while (peek()) {
+      if (at('startshape')) {
+        next();
+        grammar.startshape = next().value;
+        if (at('[')) grammar.startModifiers = readMods();
+      } else if (at('shape')) {
+        next();
+        const name = next().value;
+        const alternatives = readShapeBody();
+        if (!grammar.shapes[name]) {
+          grammar.shapes[name] = { alternatives: [] };
+        }
+        grammar.shapes[name].alternatives.push(...alternatives);
+      } else if (at('path')) {
+        next();
+        const name = next().value;
+        grammar.paths[name] = readPathBody();
+      } else if (at('CF')) {
+        next(); expect('::');
+        const key = next().value;      // Background, Size
+        expect('=');
+        const mods = readMods();
+        grammar.config[key.toLowerCase()] = mods;
+      } else if (peek()?.type === 'ident' && peek(1)?.value === '=') {
+        const name = next().value; next();  // '='
+        grammar.variables[name] = readExpr();
+      } else {
+        throw new Error(`unexpected top-level token: ${peek()?.value}`);
+      }
+    }
+
+    return grammar;
+
+    function normaliseKey(key) {
+      return KEY_ALIASES[key] ?? key;
+    }
+
+    function readEnum() {
+      if (at('CF')) { next(); expect('::'); }
+      const name = next().value;
+      return ENUMS[name] ?? name.toLowerCase();
+    }
+
+    function readExpr() {
+      const parts = [];
+      let depth = 0;
+      let expectOperand = true;
+
+      for (;;) {
+        const t = peek();
+        if (!t) break;
+
+        if (t.type === 'number') {
+          parts.push(next().value);
+          expectOperand = false;
+          continue;
+        }
+        if (t.type === 'op') {
+          parts.push(next().value);
+          expectOperand = true;
+          continue;
+        }
+        if (t.value === '(') {
+          depth++;
+          parts.push(next().value);
+          expectOperand = true;
+          continue;
+        }
+        if (t.value === ')') {
+          if (depth === 0) break;          // caller's paren — stop
+          depth--;
+          parts.push(next().value);
+          expectOperand = false;
+          continue;
+        }
+        if (t.type === 'ident') {
+          if (expectOperand) {
+            // variable or function name — part of the expression
+            parts.push(next().value);
+            if (peek()?.value === '(') {
+              parts.push(next().value);
+              depth++;
+              expectOperand = true;
+            } else {
+              expectOperand = false;       // bare variable — a complete operand
+            }
+            continue;
+          }
+          break;                           // after an operand → next modifier key
+        }
+        break;                             // ']', ',', etc. → end
+      }
+      return parts.join(' ');
+    }
+
+    function readMods() {
+      expect('[');
+      const mods = [];
+      while (!at(']') && !at(')') && peek()) {
+        const key = next().value;          // ident (a modifier name, or 'hue' etc.)
+        const value = readExpr();          // expression string
+        mods.push([normaliseKey(key), value]);
+      }
+      expect(']');
+      return mods;
+    }
+
+    function readReference() {
+      const shape = next().value;          // ident
+      const modifiers = at('[') ? readMods() : [];
+      return { shape, modifiers };
+    }
+
+    function readStatement() {
+      if (at('loop')) {
+        next();
+        const count = readExpr();          // string; preeval will eval it
+        const loopMods = readMods();
+        let body;
+        if (at('{')) {
+          next();
+          body = [];
+          while (!at('}')) body.push(readStatement());
+          expect('}');
+        } else {
+          body = [readReference()];
+        }
+        // wrap: the loop applies to each ref in the body
+        return { loop: { count, modifiers: loopMods }, body };
+      }
+      if (peek()?.type === 'ident' && peek(1)?.value === '=') {
+        const name = next().value;
+        next();   // '='
+        const value = readExpr();
+        return { variable: { name, value } };
+      }
+      return readReference();
+    }
+
+    function readShapeBody() {
+      expect('{');
+      const body = [];
+      while (!at('}') && peek()) {
+        const s = readStatement();
+        if (s.variable) {
+          // variable inside a shape — rare; skip or collect
+        } else if (s.loop) {
+          // single-ref loop → attach to the ref
+          if (s.body.length === 1) {
+            body.push({ ...s.body[0], loop: s.loop });
+          } else {
+            // multiple refs in loop body → push as a loop-node (or flatten)
+            body.push(s);   // needs renderer support
+          }
+        } else {
+          body.push(s);
+        }
+      }
+      expect('}');
+      return [body];   // one alternative: [body]
+    }
+
+    function readPathBody() {
+      expect('{');
+      const commands = [];
+      let stroke = null, fill = null;
+      const variables = {};
+      while (!at('}') && peek()) {
+        const t = peek();
+        if (t.value === 'MOVETO' || t.value === 'LINETO') {
+          next();
+          expect('(');
+          const x = readExpr(); expect(',');
+          const y = readExpr();
+          expect(')');
+          commands.push({ op: t.value, args: [x, y] });
+        } else if (t.value === 'CLOSEPOLY') {
+          next(); expect('('); expect(')');
+          commands.push({ op: 'CLOSEPOLY', args: [] });
+        } else if (t.value === 'STROKE') {
+          next(); expect('(');
+          const width = readExpr(); expect(',');
+          const join = readEnum();
+          expect(')');
+          const mods = at('[') ? readMods() : [];
+          stroke = { width, join, modifiers: mods };
+        } else if (t.value === 'FILL') {
+          next(); expect('(');
+          const mode = readEnum();
+          expect(')');
+          const mods = at('[') ? readMods() : [];
+          fill = { mode, modifiers: mods };
+        } else if (t.type === 'ident' && peek(1)?.value === '=') {
+          const name = next().value; next(); // '='
+          variables[name] = readExpr();
+        } else {
+          throw new Error(`unexpected token in path body: ${t.value}`);
+        }
+      }
+      expect('}');
+      return { commands, stroke, fill, variables };
+    }
+  }
+
+  function interpret() {
+
+    const grammar = parse( tokenise(document.getElementById('cfdg').value) );
+    document.getElementById('json').value = JSON.stringify(grammar, null, 2);
+  }
+
   resize();
-  generate();
+  generateFromResource();
+
 </script>
-<div style="position:absolute;top:90vh;">
-  <button onclick="generate()">Generate</button>
+<div style="position:absolute;top:90vh;height:10vh;">
+  <button onclick="generateFromJSON(document.getElementById('json').value)">Generate</button>
+  <button onclick="interpret();">Parse</button><br>
+  <textarea id="json" style="width:40vw;height:10vh;" th:value="${mandalaJson}"></textarea>
+  <textarea id="cfdg" style="width:40vw;height:10vh;" th:value="${mandalaJson}"></textarea>
 </div>
 
 </body>

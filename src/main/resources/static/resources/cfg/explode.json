@@ -1,0 +1,129 @@
+{
+  "name": "cfdg-example",
+  "startshape": "F",
+  "startModifiers": [[ "h", 40 ]],
+  "variables": { "R": "3.01" },
+  "config": {
+    "background": [["h", 40], ["sat", 1], ["b", 1]],
+    "size": [["s", 3.5]]
+  },
+  "shapes": {
+    "F": {
+      "alternatives": [
+        [
+          { "shape": "start", "modifiers": [["sat", 1], ["b", 1]] }
+        ]
+      ]
+    },
+    "start": {
+      "alternatives": [
+        [
+          { "shape": "rhomb_circle", "modifiers": [["r", 11.25], ["h", 40], ["b", 0.9], ["z", 1]] },
+          { "shape": "kite_circle", "modifiers": [] }
+        ]
+      ]
+    },
+    "kite_circle": {
+      "alternatives": [
+        [
+          {
+            "shape": "kite_iter",
+            "modifiers": [["y", 3.01]],
+            "loop": { "count": 16, "modifiers": [["r", 22.5], ["h", 0]] }
+          }
+        ]
+      ]
+    },
+    "kite_iter": {
+      "alternatives": [
+        [
+          {
+            "shape": "kite_rek",
+            "modifiers": [],
+            "loop": {
+              "count": 8,
+              "modifiers": [
+                ["h", 120],
+                ["y", "-cos(25)-tan(42)*sin(25)"],
+                ["s", "sin(25)/cos(42)"]
+              ]
+            }
+          }
+        ]
+      ]
+    },
+    "kite_rek": {
+      "alternatives": [
+        [
+          { "shape": "kite", "modifiers": [ [ "r", -90 ] ] },
+          { "shape": "kite", "modifiers": [["y", -0.125], ["r", -90], ["s", 0.85], ["sat", -1]] },
+          { "shape": "kite_rek", "modifiers": [["y", -0.25], ["s", 0.7]]
+          }
+        ]
+      ]
+    },
+    "rhomb_circle": {
+      "alternatives": [
+        [
+          {
+            "loop": { "count": 16, "modifiers": [["r", 22.5], ["h", 0]] },
+            "shape": "rhomb_iter",
+            "modifiers": [["y", "3.01-cos(25)+.04"]]
+          }
+        ]
+      ]
+    },
+    "rhomb_iter": {
+      "alternatives": [
+        [
+          {
+            "loop": {
+              "count": 8,
+              "modifiers": [
+                ["h", 120],
+                ["y", "-2*cos(73/2)*sin(25)/cos(42)"],
+                ["s", "sin(25)/cos(42)"]
+              ]
+            },
+            "shape": "rhomb_rek", "modifiers": []
+          }
+        ]
+      ]
+    },
+    "rhomb_rek": {
+      "alternatives": [
+        [
+          { "shape": "rhomb", "modifiers": [["r", -90], ["b", 1]] },
+          { "shape": "rhomb", "modifiers": [["y", -0.125], ["r", -90], ["s", 0.75], ["b", -1]] },
+          { "shape": "rhomb_rek", "modifiers": [["y", -0.25], ["s", 0.5]] }
+        ]
+      ]
+    }
+  },
+  "paths": {
+    "kite": {
+      "commands": [
+        { "op": "MOVETO", "args": [0, 0] },
+        { "op": "LINETO", "args": ["cos(25)", "-sin(25)"] },
+        { "op": "LINETO", "args": ["cos(25)+tan(42)*sin(25)", 0] },
+        { "op": "LINETO", "args": ["cos(25)", "sin(25)"] },
+        { "op": "CLOSEPOLY", "args": [] }
+      ],
+      "stroke": { "width": 0.02, "join": "round", "modifiers": [["b", -1]] },
+      "fill":   { "mode": "evenodd", "modifiers": [["h", 3]] }
+    },
+    "rhomb": {
+      "variables": { "C": "sin(25)/cos(42)" },
+      "commands": [
+        { "op": "MOVETO", "args": [0, 0] },
+        { "op": "LINETO", "args": ["cos(73/2)*C", "-sin(73/2)*C"] },
+        { "op": "LINETO", "args": ["cos(73/2)*C*2", 0] },
+        { "op": "LINETO", "args": ["cos(73/2)*C", "sin(73/2)*C"] },
+        { "op": "CLOSEPOLY", "args": [] }
+      ],
+      "stroke": { "width": 0.01, "join": "round", "modifiers": [["b", -1]] },
+      "fill":   { "mode": "evenodd", "modifiers": [["h", 3]] }
+    }
+  },
+  "primitives": ["CIRCLE"]
+}

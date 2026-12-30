@@ -14,18 +14,9 @@
     "E": {
       "alternatives": [
         [
-          { "shape": "D", "modifiers": [["r",   0], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r",  30], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r",  60], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r",  90], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r", 120], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r", 150], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r", 180], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r", 210], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r", 240], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r", 270], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r", 300], ["y", 2]] },
-          { "shape": "D", "modifiers": [["r", 330], ["y", 2]] }
+          { "shape": "D", "modifiers": [["y", 2]],
+            "loop": { "count": 12, "modifiers": [["r", "360/12"]] }
+          }
         ]
       ]
     },
