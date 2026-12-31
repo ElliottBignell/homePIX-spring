@@ -33,6 +33,8 @@
     sqrt: Math.sqrt,
   };
 
+  const FUNCS_EXPR = new Set(['sin','cos','tan','abs','sqrt','atan','atan2','log','exp','floor','ceil','round','min','max']);
+
   // ---------- geometry (matrix-based; ctx is never touched during traversal) ----------
 
   function modsToMatrix(parentMatrix, mods) {
@@ -46,7 +48,10 @@
         case 'x': m.translateSelf(v * BASE_SCALE, 0); break;
         case 'y': m.translateSelf(0, -v * BASE_SCALE); break;
         case 'r': m.rotateSelf(-v); break;
-        case 's': m.scaleSelf(v, v); break;
+        case 's':
+          if (Array.isArray(v)) m.scaleSelf(v[0], v[1]);
+          else m.scaleSelf(v, v);
+          break;
       }
     }
     return m;
@@ -163,7 +168,10 @@
     const env = grammar.variables || {};
     const fix = mods => {
       if (!mods) return;
-      for (const pair of mods) pair[1] = evalExpr(pair[1], env);
+      for (const pair of mods) {
+        if (Array.isArray(pair[1])) pair[1] = pair[1].map(v => evalExpr(v, env));
+        else pair[1] = evalExpr(pair[1], env);
+      }
     };
     if (grammar.config) {
       fix(grammar.config.background);
@@ -225,6 +233,19 @@
       const r = 0.5 * BASE_SCALE * Math.hypot(m.a, m.b);
       if (r < 0.5) return;
       drawList.push({ x: -m.e, y: m.f, r, fill: hsbToCss(color), brightness: color.b, z });
+    }
+    else if (name === 'SQUARE') {
+
+      const s = 0.5 * BASE_SCALE * Math.hypot(m.a, m.b);
+      if (s < 0.5) return;
+      const corners = [ [-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5] ]
+        .map(([x, y]) => m.transformPoint(new DOMPoint(x * BASE_SCALE, -y * BASE_SCALE)))
+        .map(p => [p.x, p.y]);
+      drawList.push({
+        kind: 'path', points: corners,
+        fill: hsbToCss(color), stroke: null, strokeWidth: 0,
+        join: 'miter', fillMode: 'nonzero', z,
+      });
     }
   }
 
@@ -552,6 +573,8 @@
       return tokens[i++];
     };
 
+    let synthCounter = 0;
+
     const KEY_ALIASES = {
       hue: 'h',
       saturation: 'sat',
@@ -579,6 +602,8 @@
       NonZero: 'nonzero',
     };
 
+    let lastShapeName = null;
+
     while (peek()) {
       if (at('startshape')) {
         next();
@@ -587,23 +612,32 @@
       } else if (at('shape')) {
         next();
         const name = next().value;
+        lastShapeName = name;
+        eat('rule');               // optional 'rule' right after the name (one-block form)
         const alternatives = readShapeBody();
-        if (!grammar.shapes[name]) {
-          grammar.shapes[name] = { alternatives: [] };
-        }
+        if (!grammar.shapes[name]) grammar.shapes[name] = {alternatives: []};
         grammar.shapes[name].alternatives.push(...alternatives);
+      } else if (at('rule')) {
+        next();
+        if (!lastShapeName) throw new Error('rule without preceding shape');
+        const body = readShapeBody();
+        grammar.shapes[lastShapeName].alternatives.push(...body);
       } else if (at('path')) {
         next();
         const name = next().value;
         grammar.paths[name] = readPathBody();
       } else if (at('CF')) {
         next(); expect('::');
-        const key = next().value;      // Background, Size
+        const key = next().value;
         expect('=');
-        const mods = readMods();
-        grammar.config[key.toLowerCase()] = mods;
+        if (at('[')) {
+          grammar.config[key.toLowerCase()] = readMods();
+        } else {
+          grammar.config[key.toLowerCase()] = readExpr();   // scalar — e.g. ColorDepth = 16
+        }
       } else if (peek()?.type === 'ident' && peek(1)?.value === '=') {
-        const name = next().value; next();  // '='
+        const name = next().value;
+        next();  // '='
         grammar.variables[name] = readExpr();
       } else {
         throw new Error(`unexpected top-level token: ${peek()?.value}`);
@@ -630,60 +664,55 @@
       for (;;) {
         const t = peek();
         if (!t) break;
-
-        if (t.type === 'number') {
-          parts.push(next().value);
-          expectOperand = false;
-          continue;
-        }
-        if (t.type === 'op') {
-          parts.push(next().value);
-          expectOperand = true;
-          continue;
-        }
+        if (t.type === 'number') { parts.push(next().value); expectOperand = false; continue; }
+        if (t.type === 'op')     { parts.push(next().value); expectOperand = true;  continue; }
         if (t.value === '(') {
-          depth++;
-          parts.push(next().value);
-          expectOperand = true;
-          continue;
+          if (!expectOperand) break;              // '(' after an operand → end of expr
+          depth++; parts.push(next().value); expectOperand = true; continue;
         }
         if (t.value === ')') {
-          if (depth === 0) break;          // caller's paren — stop
-          depth--;
-          parts.push(next().value);
-          expectOperand = false;
-          continue;
+          if (depth === 0) break;
+          depth--; parts.push(next().value); expectOperand = false; continue;
         }
         if (t.type === 'ident') {
-          if (expectOperand) {
-            // variable or function name — part of the expression
-            parts.push(next().value);
-            if (peek()?.value === '(') {
-              parts.push(next().value);
-              depth++;
-              expectOperand = true;
-            } else {
-              expectOperand = false;       // bare variable — a complete operand
-            }
-            continue;
+          if (!expectOperand) break;              // next modifier key
+          parts.push(next().value);
+          if (FUNCS_EXPR.has(t.value) && peek()?.value === '(') {
+            parts.push(next().value); depth++; expectOperand = true;
+          } else {
+            expectOperand = false;                // bare variable
           }
-          break;                           // after an operand → next modifier key
+          continue;
         }
-        break;                             // ']', ',', etc. → end
+        break;                                    // ']' ',' etc.
       }
       return parts.join(' ');
     }
 
     function readMods() {
+      const MOD_KEYS = new Set(['x','y','r','s','h','hue','sat','saturation','b','bright','brightness','a','alpha','z','flip','skew','m','w']);
+
+      const canStartExpr = () =>
+        atType('number') || at('(') || at('-') ||
+        (atType('ident') && !MOD_KEYS.has(peek().value));
+
       expect('[');
       const mods = [];
       while (!at(']') && !at(')') && peek()) {
-        const key = next().value;          // ident (a modifier name, or 'hue' etc.)
-        const value = readExpr();          // expression string
-        mods.push([normaliseKey(key), value]);
+        const key = normaliseKey(next().value);
+        const value = readExpr();
+        if (key === 's' && canStartExpr()) {
+          mods.push(['s', [value, readExpr()]]);
+        } else {
+          mods.push([key, value]);
+        }
       }
       expect(']');
-      return mods;
+
+      // Move translations (x, y) to the front so they're applied before r/s.
+      const trans = mods.filter(([k]) => k === 'x' || k === 'y');
+      const rest  = mods.filter(([k]) => k !== 'x' && k !== 'y');
+      return [...trans, ...rest];
     }
 
     function readReference() {
@@ -695,6 +724,10 @@
     function readStatement() {
       if (at('loop')) {
         next();
+        let loopVar = null;
+        if (peek()?.type === 'ident' && peek(1)?.value === '=') {
+          loopVar = next().value; next();   // '='
+        }
         const count = readExpr();          // string; preeval will eval it
         const loopMods = readMods();
         let body;
@@ -703,18 +736,31 @@
           body = [];
           while (!at('}')) body.push(readStatement());
           expect('}');
+        } else if (at('loop')) {
+          body = [readStatement()];         // nested loop
         } else {
           body = [readReference()];
         }
-        // wrap: the loop applies to each ref in the body
-        return { loop: { count, modifiers: loopMods }, body };
+
+        // If the body is a single plain reference, attach the loop to it as before.
+        // Otherwise, wrap the body in a synthetic shape so the renderer's
+        // loop-on-reference handling can still apply.
+        if (body.length === 1 && !body[0].loop && !body[0].body) {
+          return { ...body[0], loop: { count, modifiers: loopMods } };
+        }
+
+        const synthName = `__loop${++synthCounter}`;
+        grammar.shapes[synthName] = { alternatives: [ body ] };
+        return { shape: synthName, modifiers: [], loop: { count, modifiers: loopMods } };
       }
+
       if (peek()?.type === 'ident' && peek(1)?.value === '=') {
         const name = next().value;
         next();   // '='
         const value = readExpr();
         return { variable: { name, value } };
       }
+
       return readReference();
     }
 
@@ -724,21 +770,13 @@
       while (!at('}') && peek()) {
         const s = readStatement();
         if (s.variable) {
-          // variable inside a shape — rare; skip or collect
-        } else if (s.loop) {
-          // single-ref loop → attach to the ref
-          if (s.body.length === 1) {
-            body.push({ ...s.body[0], loop: s.loop });
-          } else {
-            // multiple refs in loop body → push as a loop-node (or flatten)
-            body.push(s);   // needs renderer support
-          }
-        } else {
-          body.push(s);
+          // variable inside a shape — rare; skip for now
+          continue;
         }
+        body.push(s);
       }
       expect('}');
-      return [body];   // one alternative: [body]
+      return [body];
     }
 
     function readPathBody() {
